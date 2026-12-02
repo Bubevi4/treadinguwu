@@ -298,6 +298,17 @@ select.tb option {
 .ctx-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 6px; }
 .ctx-menu .h { font-size: 11px; color: var(--muted); padding: 6px 10px 2px; }
 .ctx-menu .k { margin-left: auto; color: var(--muted); font-size: 11px; }
+.dset-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.dset-tabs button { background: none; border: 0; padding: 8px 0; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; font: inherit; }
+.dset-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.dset-page.hidden { display: none; }
+.dset-row { display: flex; align-items: center; gap: 8px; margin: 7px 0; font-size: 13px; }
+.dset-row span { min-width: 140px; }
+.dset-row input[type="number"], .dset-row select, .dset textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; }
+.dset textarea { width: 100%; box-sizing: border-box; min-height: 88px; resize: vertical; }
+.dset-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; max-height: 280px; overflow: auto; margin: 8px 0; }
+.dset-lv { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.dset-lv span { width: 52px; }
 .tool-menu-h { font-size: 11px; color: var(--muted); padding: 6px 8px 4px; }
 .tool-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 4px; cursor: pointer; font-size: 13px; }
 .tool-row:hover { background: var(--hover); }

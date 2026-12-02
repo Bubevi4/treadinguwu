@@ -11,6 +11,7 @@ import { parseTf, toCsv, MAX_BARS } from "../lib/series.js";
 import { LOOK_DEFAULTS } from "../lib/look.js";
 import { initPanels } from "./panels.js";
 import { tr, trGroup, setLang, getLangSetting, applyDomI18n } from "./i18n.js";
+import { bindDrawingSettings, drawingSettingsBody, readDrawingSettings } from "./draw-settings.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const TF_QUICK = ["1m", "5m", "15m", "1h", "4h", "1D", "1W"];
@@ -158,7 +159,7 @@ class App {
   }
   saveDrawings(symbol, items) {
     this.state.drawings[symbol] = items.map(
-      ({ id, type, points, text, color, rr, locked }) => ({
+      ({ id, type, points, text, color, rr, locked, style }) => ({
         id,
         type,
         points,
@@ -166,6 +167,7 @@ class App {
         color,
         rr,
         locked: !!locked,
+        style,
       }),
     );
     this.rememberDrawings();
@@ -697,15 +699,19 @@ class App {
   }
 
   openDrawingSettings(pane, item) {
-    const asks = TOOL_BY_ID[item.type]?.asks;
+    const name = tr(`tool.${item.type}`, TOOL_BY_ID[item.type]?.name || item.type);
     const card = this.modal(
-      tr("ctx.drawSettings", "Settings…"),
-      `<div class="form-grid"><label class="field">${esc(tr("ctx.color", "Colour"))}<input id="dColor" type="color" value="${esc((item.color || "#2962ff").slice(0, 7))}"></label>${asks ? `<label class="field">${esc(tr("ctx.text", "Text"))}<input id="dText" value="${esc(item.text || "")}"></label>` : ""}</div>`,
-      { foot: `<button class="btn primary" data-ok>${esc(tr("app.save", "Save"))}</button>` },
+      name,
+      drawingSettingsBody(item, pane),
+      {
+        wide: true,
+        foot: `<button class="btn" data-cancel>${esc(tr("ds.cancel", "Cancel"))}</button><button class="btn primary" data-ok>${esc(tr("ds.ok", "Ok"))}</button>`,
+      },
     );
+    bindDrawingSettings(card);
+    card.querySelector("[data-cancel]").onclick = () => this.closeModal();
     card.querySelector("[data-ok]").onclick = () => {
-      item.color = card.querySelector("#dColor").value;
-      if (asks) item.text = card.querySelector("#dText").value;
+      readDrawingSettings(card, item, pane);
       this.closeModal();
       pane.drawings.update();
       this.saveDrawings(pane.cfg.symbol, pane.drawings.items);

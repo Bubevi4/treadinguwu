@@ -197,12 +197,22 @@ export class ChartPane {
     });
     // Lightweight Charts drops a second click that lands within 500ms of the first (it waits for a
     // double-click), so drawing tools read native clicks instead.
-    this.chartEl.addEventListener("dblclick", (e) => {
+    this.el.addEventListener("dblclick", (e) => {
       const def = TOOL_BY_ID[this.app.tool];
-      if (!def || def.points !== 0 || def.freehand || !this.drawings.temp) return;
+      if (def && def.points === 0 && !def.freehand && this.drawings?.temp) {
+        e.preventDefault();
+        this.finishOpenDrawing(true);
+        return;
+      }
+      const r = this.chartEl.getBoundingClientRect();
+      const hit = this.drawings?.hitTest(e.clientX - r.left, e.clientY - r.top);
+      if (!hit) return;
       e.preventDefault();
-      this.finishOpenDrawing(true);
-    });
+      e.stopPropagation();
+      this.drawings.selected = hit;
+      this.drawings.update();
+      this.app.openDrawingSettings(this, hit);
+    }, true);
     this.el.addEventListener("contextmenu", (e) => this.onContextMenu(e), true);
     this.chartEl.addEventListener("click", (e) => {
       if (isSelectTool(this.app.tool)) return;

@@ -2,6 +2,7 @@
 // { time (UTC seconds), price } so drawings stay put when you change timeframe.
 import { tr } from "./i18n.js";
 import { drawExtra } from "./draw-extra.js";
+import { parseTf } from "../lib/series.js";
 
 const tool = (id, label, points, icon, extra = {}) => ({ id, label, points, icon, hit: "poly", ...extra });
 
@@ -268,6 +269,7 @@ export class DrawingLayer {
     ctx.font = "11px -apple-system, Segoe UI, Roboto, sans-serif";
     for (const d of [...this.items, ...(this.temp ? [this.temp] : [])]) {
       try {
+        if (!visibleOn(d, this.pane.cfg?.tf)) continue;
         this.drawOne(ctx, size, d, d === this.selected || d === this.temp);
       } catch {
         /* off-screen */
@@ -283,11 +285,15 @@ export class DrawingLayer {
       ...p,
     }));
     if (pts.some((p) => p.x == null || p.y == null)) return;
-    const color = d.color || COLORS.line;
+    const st = d.style || {};
+    const color = st.color || d.color || COLORS.line;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.lineWidth = active ? 2 : 1.5;
-    ctx.setLineDash([]);
+    ctx.lineWidth = Number(st.width) || (active ? 2 : 1.5);
+    ctx.setLineDash(st.dash === "dashed" ? [6, 4] : st.dash === "dotted" ? [1.5, 3] : []);
+    if (st.fontSize || st.bold || st.italic) {
+      ctx.font = `${st.bold ? "700 " : ""}${st.italic ? "italic " : ""}${st.fontSize || 13}px -apple-system, Segoe UI, Roboto, sans-serif`;
+    }
     const [a, b, c] = pts;
     const line = (x1, y1, x2, y2) => {
       ctx.beginPath();
@@ -332,21 +338,49 @@ export class DrawingLayer {
 
     switch (d.type) {
       case "trend":
-        line(a.x, a.y, b.x, b.y);
-        break;
-      case "ray": {
-        const [p, q] = extend(a, b, false);
-        line(p.x, p.y, q.x, q.y);
-        break;
-      }
+      case "ray":
       case "extended": {
-        const [p, q] = extend(a, b, true);
-        line(p.x, p.y, q.x, q.y);
+        const mode = st.extend || (d.type === "ray" ? "right" : d.type === "extended" ? "both" : "none");
+        if (mode === "none") line(a.x, a.y, b.x, b.y);
+        else if (mode === "right") {
+          const [p, q] = extend(a, b, false);
+          line(p.x, p.y, q.x, q.y);
+        } else if (mode === "both") {
+          const [p, q] = extend(a, b, true);
+          line(p.x, p.y, q.x, q.y);
+        } else {
+          const [p] = extend(a, b, true);
+          line(p.x, p.y, b.x, b.y);
+        }
+        if (st.mid && b) {
+          ctx.beginPath();
+          ctx.arc((a.x + b.x) / 2, (a.y + b.y) / 2, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (st.labels && b) {
+          label(price(a.price), a.x, a.y - 10);
+          label(price(b.price), b.x, b.y - 10);
+        }
+        if (st.stats && st.stats !== "off" && b) {
+          const diff = b.price - a.price;
+          const pct = a.price ? (diff / a.price) * 100 : 0;
+          const bars = Math.round((this.pane.logicalOf?.(b.time) ?? 0) - (this.pane.logicalOf?.(a.time) ?? 0));
+          const ang = (Math.atan2(-(b.y - a.y), b.x - a.x) * 180) / Math.PI;
+          const txt = st.stats === "bars" ? `${bars}` : st.stats === "pct" ? `${pct.toFixed(2)}%` : st.stats === "angle" ? `${ang.toFixed(1)}°` : price(diff);
+          label(txt, (a.x + b.x) / 2, (a.y + b.y) / 2 - 12, "center");
+        }
+        const note = st.text || d.text;
+        if (note && b) {
+          ctx.font = `${st.bold ? "700 " : ""}${st.italic ? "italic " : ""}${st.fontSize || 14}px -apple-system, Segoe UI, Roboto, sans-serif`;
+          ctx.fillStyle = st.textColor || color;
+          ctx.fillText(note, (a.x + b.x) / 2 + 6, (a.y + b.y) / 2 + 14);
+          ctx.fillStyle = color;
+        }
         break;
       }
       case "hline":
         line(0, a.y, size.width, a.y);
-        label(price(a.price), size.width - 4, a.y - 10, "right");
+        if (st.labels !== false) label(price(a.price), size.width - 4, a.y - 10, "right");
         break;
       case "hray":
         line(a.x, a.y, size.width, a.y);
@@ -381,22 +415,44 @@ export class DrawingLayer {
         break;
       }
       case "fib": {
-        const x1 = Math.min(a.x, b.x),
+        const levels = Array.isArray(st.levels) && st.levels.length
+          ? st.levels.filter((l) => l.on !== false)
+          : FIB_LEVELS.map((v) => ({ v, color: d.color || COLORS.fib }));
+        const mode = st.extend || "none";
+        let x1 = Math.min(a.x, b.x),
           x2 = Math.max(a.x, b.x);
-        ctx.strokeStyle = d.color || COLORS.fib;
-        for (const lv of FIB_LEVELS) {
-          const p = b.price + (a.price - b.price) * lv;
+        if (mode === "left" || mode === "both") x1 = 0;
+        if (mode === "right" || mode === "both") x2 = size.width;
+        if (st.bg && levels.length > 1) {
+          const ys = levels.map((l) => this.y(b.price + (a.price - b.price) * l.v)).filter((y) => y != null);
+          if (ys.length) {
+            const top = Math.min(...ys), bot = Math.max(...ys);
+            ctx.globalAlpha = (st.bgOpacity ?? 15) / 100;
+            ctx.fillStyle = st.oneColor ? color : levels[0].color || color;
+            ctx.fillRect(x1, top, x2 - x1, bot - top);
+            ctx.globalAlpha = 1;
+          }
+        }
+        for (const lv of levels) {
+          const p = b.price + (a.price - b.price) * lv.v;
           const y = this.y(p);
           if (y == null) continue;
-          ctx.globalAlpha = lv === 0.5 || lv === 0.618 ? 1 : 0.7;
+          ctx.strokeStyle = st.oneColor ? color : lv.color || color;
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.globalAlpha = lv.v === 0.5 || lv.v === 0.618 ? 1 : 0.7;
           line(x1, y, x2, y);
           ctx.globalAlpha = 1;
-          ctx.fillStyle = d.color || COLORS.fib;
-          label(`${lv} (${price(p)})`, x1 + 2, y - 8);
+          if (st.showLevels !== false) {
+            const txt = st.showPrices === false ? String(lv.v) : `${lv.v} (${price(p)})`;
+            label(txt, x1 + 2, y - 8);
+          }
         }
-        ctx.setLineDash([3, 3]);
-        line(a.x, a.y, b.x, b.y);
-        ctx.setLineDash([]);
+        if (st.showTrend !== false) {
+          ctx.strokeStyle = color;
+          ctx.setLineDash([3, 3]);
+          line(a.x, a.y, b.x, b.y);
+          ctx.setLineDash(st.dash === "dashed" ? [6, 4] : st.dash === "dotted" ? [1.5, 3] : []);
+        }
         break;
       }
       case "measure": {
@@ -544,6 +600,24 @@ export class DrawingLayer {
     }
     return best;
   }
+}
+
+const VIS_UNIT = { s: "seconds", m: "minutes", h: "hours", D: "days", W: "weeks", M: "months" };
+function visibleOn(d, tf) {
+  const vis = d.style?.vis;
+  if (!vis || !tf) return true;
+  let spec;
+  try {
+    spec = parseTf(tf);
+  } catch {
+    return true;
+  }
+  const row = vis[VIS_UNIT[spec.unit]];
+  if (!row) return true;
+  if (row.on === false) return false;
+  if (Number.isFinite(row.from) && spec.n < row.from) return false;
+  if (Number.isFinite(row.to) && spec.n > row.to) return false;
+  return true;
 }
 
 function farEnds(p, q, both) {

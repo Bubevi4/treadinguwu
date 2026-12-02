@@ -34,6 +34,11 @@ export function drawExtra(layer, ctx, size, d, pts, color, def) {
     ctx.fillText(txt, x, y);
   };
   const price = (v) => layer.pane.formatPrice?.(v) ?? String(v);
+  const nums = (fallback) => {
+    const saved = d.style?.levels;
+    if (!Array.isArray(saved) || !saved.length) return fallback;
+    return saved.filter((l) => l.on !== false).map((l) => l.v);
+  };
   const hlines = (x1, x2, rows) => {
     const left = Math.min(x1, x2),
       right = Math.max(x1, x2);
@@ -68,17 +73,21 @@ export function drawExtra(layer, ctx, size, d, pts, color, def) {
     return { bars, diff, pct, ang };
   };
   const profile = (bars, x0) => {
-    const prof = VolumeProfile.profile(bars, 30, 70);
+    const st = d.style || {};
+    if (st.showProfile === false) return;
+    const prof = VolumeProfile.profile(bars, st.rows || 30, st.vaPct || 70);
     if (!prof) return;
-    const maxW = Math.min(120, size.width * 0.28);
+    const maxW = Math.min(120, size.width * ((st.widthPct ?? 28) / 100));
+    const growRight = st.place === "right";
     for (let k = 0; k < prof.total.length; k++) {
       const y1 = layer.y(prof.lo + k * prof.step);
       const y2 = layer.y(prof.lo + (k + 1) * prof.step);
       if (y1 == null || y2 == null) continue;
       const w = (prof.total[k] / prof.max) * maxW;
-      ctx.globalAlpha = k === prof.poc ? 0.9 : k >= prof.vaLow && k <= prof.vaHigh ? 0.45 : 0.25;
-      ctx.fillStyle = k === prof.poc ? "#f7a600" : color;
-      ctx.fillRect(x0 - w, Math.min(y1, y2), w, Math.max(1, Math.abs(y2 - y1) - 1));
+      const inVa = st.va !== false && k >= prof.vaLow && k <= prof.vaHigh;
+      ctx.globalAlpha = st.poc !== false && k === prof.poc ? 0.9 : inVa ? 0.45 : 0.25;
+      ctx.fillStyle = st.poc !== false && k === prof.poc ? "#f7a600" : color;
+      ctx.fillRect(growRight ? x0 : x0 - w, Math.min(y1, y2), w, Math.max(1, Math.abs(y2 - y1) - 1));
     }
     ctx.globalAlpha = 1;
     ctx.fillStyle = color;
@@ -158,7 +167,7 @@ export function drawExtra(layer, ctx, size, d, pts, color, def) {
       line(a.x, a.y, b.x, b.y);
       if (!c) break;
       const off = c.y - (a.y + ((b.y - a.y) * (c.x - a.x)) / (b.x - a.x || 1));
-      const levels = d.type === "fibchannel" ? FIB : [1];
+      const levels = d.type === "fibchannel" ? nums(FIB) : [1];
       for (const lv of levels) {
         ctx.globalAlpha = lv === 0.5 || lv === 0.618 || lv === 1 ? 1 : 0.65;
         if (lv !== 1 || d.type === "fibchannel") ctx.setLineDash(d.type === "disjoint" ? [4, 3] : []);
@@ -184,7 +193,7 @@ export function drawExtra(layer, ctx, size, d, pts, color, def) {
     case "fibext": {
       const swing = b.price - a.price;
       const base = (c || b).price;
-      hlines(a.x, (c || b).x, FIB_EXT.map((lv) => ({
+      hlines(a.x, (c || b).x, nums(FIB_EXT).map((lv) => ({
         price: base + swing * lv,
         label: String(lv),
         strong: lv === 1 || lv === 1.618,
@@ -198,7 +207,7 @@ export function drawExtra(layer, ctx, size, d, pts, color, def) {
     case "fibtimex": {
       const span = b.time - a.time || 1;
       const origin = d.type === "fibtimex" && c ? c.time : a.time;
-      for (const lv of FIB) {
+      for (const lv of nums(FIB)) {
         const x = layer.x(origin + span * lv);
         if (x == null) continue;
         ctx.globalAlpha = lv === 1 || lv === 1.618 ? 1 : 0.55;
@@ -209,7 +218,7 @@ export function drawExtra(layer, ctx, size, d, pts, color, def) {
       break;
     }
     case "fibfan":
-      for (const lv of FIB) {
+      for (const lv of nums(FIB)) {
         const y = layer.y(a.price + (b.price - a.price) * lv);
         if (y != null) ray(a, { x: b.x, y });
       }
@@ -227,7 +236,7 @@ export function drawExtra(layer, ctx, size, d, pts, color, def) {
     case "fibarcs": {
       const r0 = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       const start = Math.atan2(b.y - a.y, b.x - a.x);
-      for (const lv of FIB) {
+      for (const lv of nums(FIB)) {
         if (!lv) continue;
         ctx.beginPath();
         if (d.type === "fibarcs") ctx.arc(a.x, a.y, r0 * lv, start - Math.PI / 2, start + Math.PI / 2);
@@ -469,13 +478,15 @@ export function drawExtra(layer, ctx, size, d, pts, color, def) {
       tag("VWAP", a.x + 6, a.y - 10);
       break;
     }
-    case "fixedvp":
-      profile(layer.barsBetween(a.time, b.time), Math.max(a.x, b.x));
+    case "fixedvp": {
+      const last = d.style?.extendRight ? (layer.pane.shown || layer.pane.bars || []).at(-1) : null;
+      profile(layer.barsBetween(a.time, last?.time ?? b.time), Math.max(a.x, b.x));
       ctx.setLineDash([3, 3]);
       line(a.x, 0, a.x, size.height);
       line(b.x, 0, b.x, size.height);
       ctx.setLineDash([]);
       break;
+    }
     case "anchoredvp": {
       const bars = (layer.pane.shown || layer.pane.bars || []).filter((bar) => bar.time >= a.time);
       const last = bars.at(-1);
