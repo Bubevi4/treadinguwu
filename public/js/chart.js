@@ -203,12 +203,7 @@ export class ChartPane {
       e.preventDefault();
       this.finishOpenDrawing(true);
     });
-    this.chartEl.addEventListener("contextmenu", (e) => {
-      const def = TOOL_BY_ID[this.app.tool];
-      if (!def || def.points !== 0 || def.freehand || !this.drawings.temp) return;
-      e.preventDefault();
-      this.finishOpenDrawing(false);
-    });
+    this.el.addEventListener("contextmenu", (e) => this.onContextMenu(e), true);
     this.chartEl.addEventListener("click", (e) => {
       if (isSelectTool(this.app.tool)) return;
       const r = this.chartEl.getBoundingClientRect();
@@ -1007,6 +1002,7 @@ export class ChartPane {
     e.preventDefault();
     d.selected = item;
     d.update();
+    if (item.locked) return;
     const orig = item.points.map((p) => ({ ...p }));
     const ts = this.chart.timeScale();
     const move = (ev) => {
@@ -1101,6 +1097,51 @@ export class ChartPane {
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
+  }
+
+  onContextMenu(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const def = TOOL_BY_ID[this.app.tool];
+    if (def && def.points === 0 && !def.freehand && this.drawings?.temp) {
+      this.finishOpenDrawing(false);
+      return;
+    }
+    const r = this.chartEl.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    const hit = this.drawings?.hitTest(x, y);
+    let price = null;
+    let time = null;
+    try {
+      const logical = this.chart.timeScale().coordinateToLogical(x);
+      price = this.main?.coordinateToPrice(y);
+      time = logical == null ? null : this.timeOfLogical(logical);
+    } catch {
+      /* scale not ready */
+    }
+    if (hit) {
+      this.drawings.selected = hit;
+      this.drawings.update();
+      this.app.openDrawingMenu(this, hit, e.clientX, e.clientY);
+    } else {
+      this.app.openChartMenu(this, e.clientX, e.clientY, price, time);
+    }
+  }
+
+  resetView() {
+    if (!this.shown.length || !this.chart) return;
+    this.chart.priceScale("right").applyOptions({ autoScale: true });
+    this.chart.timeScale().setVisibleLogicalRange({
+      from: Math.max(0, this.shown.length - 160),
+      to: this.shown.length + 8,
+    });
+  }
+
+  removeIndicators() {
+    this.cfg.indicators = [];
+    this.render(false);
+    this.app.persist();
   }
 
   deleteSelectedDrawing() {

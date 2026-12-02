@@ -1,4 +1,4 @@
-import { api, download, esc, ticker, exchange } from "./api.js";
+import { api, download, esc, fmtPrice, ticker, exchange } from "./api.js";
 import { ChartPane, CHART_TYPES, newUid } from "./chart.js";
 import { GROUPS, GROUP_OF, TOOL_BY_ID, isSelectTool } from "./drawings.js";
 import {
@@ -158,13 +158,14 @@ class App {
   }
   saveDrawings(symbol, items) {
     this.state.drawings[symbol] = items.map(
-      ({ id, type, points, text, color, rr }) => ({
+      ({ id, type, points, text, color, rr, locked }) => ({
         id,
         type,
         points,
         text,
         color,
         rr,
+        locked: !!locked,
       }),
     );
     this.rememberDrawings();
@@ -576,6 +577,176 @@ class App {
   closeModal() {
     $("#modal").classList.add("hidden");
     $("#modalCard").innerHTML = "";
+  }
+
+  closeCtxMenu() {
+    document.getElementById("ctxMenu")?.remove();
+  }
+
+  openCtxMenu(x, y, rows) {
+    this.closeCtxMenu();
+    const menu = document.createElement("div");
+    menu.id = "ctxMenu";
+    menu.className = "ctx-menu";
+    menu.innerHTML = rows
+      .map((row, i) => {
+        if (row === "sep") return "<hr>";
+        if (row.header) return `<div class="h">${esc(row.label)}</div>`;
+        return `<button type="button" data-i="${i}">${esc(row.label)}</button>`;
+      })
+      .join("");
+    menu.addEventListener("contextmenu", (e) => e.preventDefault());
+    menu.addEventListener("mousedown", (e) => e.stopPropagation());
+    menu.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      const row = rows[Number(b.dataset.i)];
+      this.closeCtxMenu();
+      row?.run?.();
+    });
+    document.body.appendChild(menu);
+    const pad = 8;
+    menu.style.left = Math.max(pad, Math.min(x, window.innerWidth - menu.offsetWidth - pad)) + "px";
+    menu.style.top = Math.max(pad, Math.min(y, window.innerHeight - menu.offsetHeight - pad)) + "px";
+    if (!this._ctxBound) {
+      this._ctxBound = true;
+      document.addEventListener("mousedown", (e) => {
+        if (e.target.closest?.("#ctxMenu")) return;
+        this.closeCtxMenu();
+      }, true);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") this.closeCtxMenu();
+      });
+      window.addEventListener("blur", () => this.closeCtxMenu());
+    }
+  }
+
+  openChartMenu(pane, x, y, price, time) {
+    const nDraw = pane.drawings?.items.length || 0;
+    const nInd = pane.cfg.indicators?.length || 0;
+    const rows = [
+      { label: tr("ctx.reset", "Reset chart view"), run: () => pane.resetView() },
+      "sep",
+    ];
+    if (Number.isFinite(price)) {
+      rows.push({
+        label: tr("ctx.alertAt", "Add alert at {price}…", { price: fmtPrice(price) }),
+        run: () =>
+          this.panels.openAlertDialog({
+            rules: [{
+              left: { kind: "price", field: "close" },
+              op: "crosses",
+              right: { kind: "value", v: Number(price.toPrecision(8)) },
+            }],
+          }),
+      });
+      rows.push("sep");
+    }
+    rows.push({ label: tr("ctx.indicator", "Add indicator…"), run: () => this.openIndicatorPicker() });
+    if (this.drawingClip) {
+      rows.push({
+        label: tr("ctx.paste", "Paste"),
+        run: () => this.pasteDrawing(pane, time, price),
+      });
+    }
+    if (nDraw || nInd) rows.push("sep");
+    if (nDraw) {
+      rows.push({
+        label: tr("ctx.removeDrawN", "Remove drawings ({n})", { n: nDraw }),
+        run: () => pane.clearDrawings(),
+      });
+    }
+    if (nInd) {
+      rows.push({
+        label: tr("ctx.removeIndN", "Remove indicators ({n})", { n: nInd }),
+        run: () => pane.removeIndicators(),
+      });
+    }
+    rows.push("sep", { label: tr("ctx.settings", "Settings…"), run: () => this.openSettings() });
+    this.openCtxMenu(x, y, rows);
+  }
+
+  openDrawingMenu(pane, item, x, y) {
+    const name = tr(`tool.${item.type}`, TOOL_BY_ID[item.type]?.name || item.type);
+    const rows = [
+      { header: true, label: name },
+      { label: tr("ctx.drawSettings", "Settings…"), run: () => this.openDrawingSettings(pane, item) },
+      { label: tr("ctx.clone", "Clone"), run: () => this.cloneDrawing(pane, item) },
+      { label: tr("ctx.copy", "Copy"), run: () => { this.drawingClip = structuredClone(item); } },
+      {
+        label: item.locked ? tr("ctx.unlock", "Unlock") : tr("ctx.lock", "Lock"),
+        run: () => {
+          item.locked = !item.locked;
+          pane.drawings.update();
+          this.saveDrawings(pane.cfg.symbol, pane.drawings.items);
+        },
+      },
+      "sep",
+      { label: tr("ctx.front", "Bring to front"), run: () => this.reorderDrawing(pane, item, "front") },
+      { label: tr("ctx.back", "Send to back"), run: () => this.reorderDrawing(pane, item, "back") },
+      "sep",
+      {
+        label: tr("ctx.remove", "Remove"),
+        run: () => {
+          pane.drawings.selected = item;
+          pane.deleteSelectedDrawing();
+        },
+      },
+    ];
+    this.openCtxMenu(x, y, rows);
+  }
+
+  openDrawingSettings(pane, item) {
+    const asks = TOOL_BY_ID[item.type]?.asks;
+    const card = this.modal(
+      tr("ctx.drawSettings", "Settings…"),
+      `<div class="form-grid"><label class="field">${esc(tr("ctx.color", "Colour"))}<input id="dColor" type="color" value="${esc((item.color || "#2962ff").slice(0, 7))}"></label>${asks ? `<label class="field">${esc(tr("ctx.text", "Text"))}<input id="dText" value="${esc(item.text || "")}"></label>` : ""}</div>`,
+      { foot: `<button class="btn primary" data-ok>${esc(tr("app.save", "Save"))}</button>` },
+    );
+    card.querySelector("[data-ok]").onclick = () => {
+      item.color = card.querySelector("#dColor").value;
+      if (asks) item.text = card.querySelector("#dText").value;
+      this.closeModal();
+      pane.drawings.update();
+      this.saveDrawings(pane.cfg.symbol, pane.drawings.items);
+    };
+  }
+
+  cloneDrawing(pane, item) {
+    const copy = structuredClone(item);
+    copy.id = newUid();
+    copy.locked = false;
+    const dy = pane.main ? pane.main.coordinateToPrice(0) - pane.main.coordinateToPrice(18) : 0;
+    if (Number.isFinite(dy)) copy.points = copy.points.map((p) => ({ ...p, price: p.price + dy }));
+    pane.drawings.items.push(copy);
+    pane.drawings.selected = copy;
+    pane.drawings.update();
+    this.saveDrawings(pane.cfg.symbol, pane.drawings.items);
+  }
+
+  pasteDrawing(pane, time, price) {
+    if (!this.drawingClip) return;
+    const item = structuredClone(this.drawingClip);
+    item.id = newUid();
+    item.locked = false;
+    const anchor = item.points[0];
+    if (anchor && time != null && Number.isFinite(price)) {
+      const dt = time - anchor.time;
+      const dp = price - anchor.price;
+      item.points = item.points.map((p) => ({ ...p, time: p.time + dt, price: p.price + dp }));
+    }
+    pane.drawings.items.push(item);
+    pane.drawings.selected = item;
+    pane.drawings.update();
+    this.saveDrawings(pane.cfg.symbol, pane.drawings.items);
+  }
+
+  reorderDrawing(pane, item, where) {
+    const rest = pane.drawings.items.filter((x) => x !== item);
+    pane.drawings.items = where === "front" ? rest.concat(item) : [item, ...rest];
+    pane.drawings.selected = item;
+    pane.drawings.update();
+    this.saveDrawings(pane.cfg.symbol, pane.drawings.items);
   }
 
   openSymbolSearch(initial = "", onPick = null, title = tr("app.symbolSearch", "Symbol search")) {

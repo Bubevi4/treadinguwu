@@ -469,7 +469,12 @@ export class DrawingLayer {
         drawExtra(this, ctx, size, d, pts, color, TOOL_BY_ID[d.type]);
         break;
     }
-    if (active) {
+    if (d.locked && pts[0]?.x != null) {
+      ctx.font = "12px -apple-system, Segoe UI, Roboto, sans-serif";
+      ctx.fillStyle = color;
+      ctx.fillText("🔒", pts[0].x + 6, pts[0].y - 4);
+    }
+    if (active && !d.locked) {
       ctx.fillStyle = "#fff";
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.5;
