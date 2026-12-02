@@ -846,7 +846,7 @@ export function initPanels(app) {
         else {
           app.toast(tr("ts.magLoading", "Loading {tf} bars for the bar magnifier…", { tf: m.tf }));
           const span = bars.at(-1).time - bars[0].time + sec;
-          const r = await api.candles(p.cfg.symbol, m.tf, Math.ceil(span / m.seconds) + 10);
+          const r = await api.candles(p.cfg.symbol, m.tf, Math.ceil(span / m.seconds) + 10, app.settings.cryptoSource);
           subBars = r.candles.filter((c) => c.time >= bars[0].time && c.time < bars.at(-1).time + sec);
         }
       }

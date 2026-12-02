@@ -25,11 +25,13 @@ export const api = {
   put: (u, b) => req("PUT", u, b ?? {}),
   patch: (u, b) => req("PATCH", u, b ?? {}),
   del: (u) => req("DELETE", u),
-  candles: (symbol, tf, limit = 3000) =>
-    req(
+  candles: (symbol, tf, limit = 3000, source) => {
+    const src = source && source !== "auto" ? `&source=${encodeURIComponent(source)}` : "";
+    return req(
       "GET",
-      `/api/candles?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}&limit=${limit}`,
-    ),
+      `/api/candles?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}&limit=${limit}${src}`,
+    );
+  },
   quotes: (symbols) =>
     req("GET", `/api/quotes?symbols=${encodeURIComponent(symbols.join(","))}`),
   search: (q) => req("GET", `/api/search?q=${encodeURIComponent(q)}`),

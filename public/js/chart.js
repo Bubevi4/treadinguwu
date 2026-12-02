@@ -11,7 +11,7 @@ import {
   kagi,
   pointFigure,
 } from "../lib/series.js";
-import { DrawingLayer, TOOL_BY_ID, constrain45, snapToOHLC } from "./drawings.js";
+import { DrawingLayer, TOOL_BY_ID, constrain45, isSelectTool, snapToOHLC } from "./drawings.js";
 import { VolumeProfile, SessionVolumeProfile, RangeVolumeProfile } from "./volume-profile.js";
 import { chartLook } from "../lib/look.js";
 import { tr, locale } from "./i18n.js";
@@ -193,12 +193,24 @@ export class ChartPane {
     });
     this.chart.subscribeCrosshairMove((p) => this.onCrosshair(p));
     this.chart.subscribeClick((p) => {
-      if (this.app.tool === "cursor") this.onClick(p);
+      if (isSelectTool(this.app.tool)) this.onClick(p);
     });
     // Lightweight Charts drops a second click that lands within 500ms of the first (it waits for a
     // double-click), so drawing tools read native clicks instead.
+    this.chartEl.addEventListener("dblclick", (e) => {
+      const def = TOOL_BY_ID[this.app.tool];
+      if (!def || def.points !== 0 || def.freehand || !this.drawings.temp) return;
+      e.preventDefault();
+      this.finishOpenDrawing(true);
+    });
+    this.chartEl.addEventListener("contextmenu", (e) => {
+      const def = TOOL_BY_ID[this.app.tool];
+      if (!def || def.points !== 0 || def.freehand || !this.drawings.temp) return;
+      e.preventDefault();
+      this.finishOpenDrawing(false);
+    });
     this.chartEl.addEventListener("click", (e) => {
-      if (this.app.tool === "cursor") return;
+      if (isSelectTool(this.app.tool)) return;
       const r = this.chartEl.getBoundingClientRect();
       const x = e.clientX - r.left,
         y = e.clientY - r.top;
@@ -383,7 +395,7 @@ export class ChartPane {
     this.showMsg(tr("chart.loading", "Loading {sym}…", { sym: ticker(this.cfg.symbol) }));
     try {
       const limit = this.app.settings.bars || 3000;
-      const r = await api.candles(this.cfg.symbol, this.cfg.tf, limit);
+      const r = await api.candles(this.cfg.symbol, this.cfg.tf, limit, this.app.settings.cryptoSource);
       if (token !== this.loadToken) return;
       this.cfg.symbol = r.symbol;
       this.provider = r.provider;
@@ -420,7 +432,7 @@ export class ChartPane {
       this.cfg.compare.map(async (sym) => {
         try {
           this.compareData[sym] = (
-            await api.candles(sym, this.cfg.tf, this.app.settings.bars || 3000)
+            await api.candles(sym, this.cfg.tf, this.app.settings.bars || 3000, this.app.settings.cryptoSource)
           ).candles;
         } catch {
           this.compareData[sym] = [];
@@ -602,7 +614,7 @@ export class ChartPane {
     this.mtfLoading[tf] = true;
     try {
       if (parseTf(tf).seconds < parseTf(this.cfg.tf).seconds) throw new Error(tr("chart.mtfErr", "Pick a timeframe at or above the chart's ({tf})", { tf: this.cfg.tf }));
-      const r = await api.candles(this.cfg.symbol, tf, 2000);
+      const r = await api.candles(this.cfg.symbol, tf, 2000, this.app.settings.cryptoSource);
       this.mtf[tf] = { bars: r.candles, at: Date.now() };
     } catch (e) {
       this.mtf[tf] = { error: e.message, at: Date.now() };
@@ -733,7 +745,7 @@ export class ChartPane {
 
   // ---------- legend ----------
   onCrosshair(p) {
-    if (this.app.tool !== "cursor" && this.drawings.temp && p.point) {
+    if (this.app.tool !== "cursor" && !isSelectTool(this.app.tool) && this.app.tool !== "eraser" && this.drawings.temp && p.point) {
       const pts = this.drawings.temp.points;
       const pt = this.adjustPoint(this.pointAt(p), pts.at(-2), this.mods);
       if (pt) {
@@ -867,7 +879,7 @@ export class ChartPane {
       this.startReplay(Math.max(1, i));
       return;
     }
-    if (tool === "cursor") {
+    if (isSelectTool(tool)) {
       if (!p.point) return;
       this.drawings.selected = this.drawings.hitTest(p.point.x, p.point.y);
       this.drawings.update();
@@ -875,8 +887,28 @@ export class ChartPane {
     }
     const def = TOOL_BY_ID[tool];
     const d = this.drawings;
+    if (tool === "eraser") {
+      if (!p.point) return;
+      const hit = d.hitTest(p.point.x, p.point.y);
+      if (!hit) return;
+      d.items = d.items.filter((x) => x !== hit);
+      if (d.selected === hit) d.selected = null;
+      d.update();
+      this.app.saveDrawings(this.cfg.symbol, d.items);
+      return;
+    }
+    if (!def || def.freehand) return;
     const pt = this.adjustPoint(this.pointAt(p), d.temp?.points.at(-2), p.mods);
-    if (!def || !pt) return;
+    if (!pt) return;
+    if (def.points === 0) {
+      if (!d.temp) d.temp = { id: newUid(), type: tool, points: [pt, { ...pt }] };
+      else {
+        d.temp.points[d.temp.points.length - 1] = pt;
+        d.temp.points.push({ ...pt });
+      }
+      d.update();
+      return;
+    }
     if (!d.temp) {
       d.temp = { id: newUid(), type: tool, points: [pt] };
       if (def.points > 1) d.temp.points.push({ ...pt });
@@ -886,25 +918,50 @@ export class ChartPane {
       else d.temp.done = true;
     }
     if (def.points === 1) d.temp.done = true;
-    if (d.temp.done) {
-      const item = d.temp;
-      delete item.done;
-      d.temp = null;
-      if (item.type === "text") {
-        const text = prompt(tr("draw.notePrompt", "Note text:"), "");
-        if (!text) {
-          d.update();
-          this.app.setTool("cursor");
-          return;
-        }
-        item.text = text;
+    if (d.temp.done) this.commitDrawing();
+    else d.update();
+  }
+
+  commitDrawing() {
+    const d = this.drawings;
+    const item = d.temp;
+    if (!item) return;
+    delete item.done;
+    d.temp = null;
+    const def = TOOL_BY_ID[item.type];
+    if (def?.asks) {
+      const text = prompt(tr("draw.notePrompt", "Note text:"), item.text || "");
+      if (!text) {
+        d.update();
+        if (!this.app.settings.stayInDrawMode) this.app.setTool("cursor");
+        return;
       }
-      d.items.push(item);
-      d.selected = item;
-      this.app.saveDrawings(this.cfg.symbol, d.items);
-      if (!this.app.settings.stayInDrawMode) this.app.setTool("cursor");
+      item.text = text;
     }
+    d.items.push(item);
+    d.selected = item;
+    this.app.saveDrawings(this.cfg.symbol, d.items);
+    if (!this.app.settings.stayInDrawMode) this.app.setTool("cursor");
     d.update();
+  }
+
+  finishOpenDrawing(fromDouble) {
+    const d = this.drawings;
+    const pts = d.temp?.points;
+    if (!pts) return;
+    pts.pop();
+    if (fromDouble && pts.length >= 2) {
+      const a = pts.at(-1),
+        b = pts.at(-2);
+      if (a.time === b.time && a.price === b.price) pts.pop();
+    }
+    if (pts.length < 2) {
+      d.temp = null;
+      d.update();
+      return;
+    }
+    d.temp.done = true;
+    this.commitDrawing();
   }
 
   // Shift locks the line to 45° steps from `anchor`; Ctrl (Cmd on Mac) snaps to the bar's open, high, low or close.
@@ -922,7 +979,7 @@ export class ChartPane {
         if (pr != null) price = c.axis === "h" ? anchor.price : pr;
       }
     }
-    if ((mods.ctrlKey || mods.metaKey) && this.shown.length) {
+    if ((this.app.settings.magnet || mods.ctrlKey || mods.metaKey) && this.shown.length) {
       const l = this.logicalOf(time);
       const bar = this.shown[Math.max(0, Math.min(this.shown.length - 1, Math.round(l)))];
       time = bar.time;
@@ -933,7 +990,11 @@ export class ChartPane {
 
   // Cursor tool: drag a drawing to move it, or drag one of its points to resize it.
   startDrag(e) {
-    if (this.app.tool !== "cursor" || e.button !== 0) return;
+    if (e.button !== 0) return;
+    const def = TOOL_BY_ID[this.app.tool];
+    if (def?.freehand) return this.startFreehand(e);
+    if (this.app.tool === "eraser") return this.eraseAt(e);
+    if (!isSelectTool(this.app.tool)) return;
     const r = this.chartEl.getBoundingClientRect();
     const x0 = e.clientX - r.left,
       y0 = e.clientY - r.top;
@@ -969,6 +1030,74 @@ export class ChartPane {
       window.removeEventListener("mouseup", up);
       if (item.points.some((p, i) => p.time !== orig[i].time || p.price !== orig[i].price))
         this.app.saveDrawings(this.cfg.symbol, d.items);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
+  startFreehand(e) {
+    const r = this.chartEl.getBoundingClientRect();
+    const ts = this.chart.timeScale();
+    const at = (ev) =>
+      this.adjustPoint(
+        this.pointAt({
+          point: { x: ev.clientX - r.left, y: ev.clientY - r.top },
+          logical: ts.coordinateToLogical(ev.clientX - r.left),
+        }),
+        null,
+        ev,
+      );
+    const pt = at(e);
+    if (!pt || e.clientY - r.top > this.chart.panes()[0].getHeight()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const item = { id: newUid(), type: this.app.tool, points: [pt] };
+    this.drawings.temp = item;
+    const move = (ev) => {
+      const next = at(ev);
+      if (!next) return;
+      const prev = item.points.at(-1);
+      const x1 = this.timeToX(prev.time),
+        y1 = this.main.priceToCoordinate(prev.price),
+        x2 = this.timeToX(next.time),
+        y2 = this.main.priceToCoordinate(next.price);
+      if (x1 == null || y1 == null || x2 == null || y2 == null) return;
+      if (Math.hypot(x2 - x1, y2 - y1) < 2.5) return;
+      item.points.push(next);
+      this.drawings.update();
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      if (item.points.length < 2) {
+        this.drawings.temp = null;
+        this.drawings.update();
+        return;
+      }
+      this.drawings.temp.done = true;
+      this.commitDrawing();
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }
+
+  eraseAt(e) {
+    const r = this.chartEl.getBoundingClientRect();
+    const drop = (ev) => {
+      const item = this.drawings.hitTest(ev.clientX - r.left, ev.clientY - r.top);
+      if (!item) return;
+      this.drawings.items = this.drawings.items.filter((x) => x !== item);
+      if (this.drawings.selected === item) this.drawings.selected = null;
+      this.drawings.update();
+    };
+    drop(e);
+    e.preventDefault();
+    e.stopPropagation();
+    const move = (ev) => drop(ev);
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      this.app.saveDrawings(this.cfg.symbol, this.drawings.items);
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
@@ -1055,14 +1184,14 @@ export class ChartPane {
       : 10000;
     const tick = async () => {
       try {
-        const r = await api.candles(this.cfg.symbol, this.cfg.tf, 5);
+        const r = await api.candles(this.cfg.symbol, this.cfg.tf, 5, this.app.settings.cryptoSource);
         this.merge(r.candles);
       } catch {
         /* keep trying */
       }
       this.liveTimer = setTimeout(tick, kind);
     };
-    this.liveTimer = setTimeout(tick, kind);
+    tick();
   }
 
   stopLive() {

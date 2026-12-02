@@ -245,14 +245,16 @@ select.tb option {
   height: calc(100% - 44px);
 }
 .drawbar {
-  width: 44px;
+  width: 48px;
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 6px;
+  padding: 6px 0 10px;
   gap: 2px;
   flex: none;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .drawbar button {
   width: 34px;
@@ -264,19 +266,28 @@ select.tb option {
   display: grid;
   place-items: center;
 }
-.drawbar button:hover {
-  background: var(--hover);
+.drawbar button:hover { background: var(--hover); }
+.drawbar button.active { color: var(--accent); background: var(--accent-soft); }
+.drawbar hr { width: 24px; border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.favs { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.tool-slot { position: relative; width: 36px; height: 36px; }
+.tool-slot .chev {
+  position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px;
+  border-radius: 3px; background: var(--bg);
 }
-.drawbar button.active {
-  color: var(--accent);
-  background: var(--accent-soft);
+.tool-slot .chev svg { width: 12px; height: 12px; }
+.tool-menu {
+  position: fixed; z-index: 80; display: none; min-width: 248px;
+  max-height: min(70vh, 520px); overflow: auto; background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 4px;
 }
-.drawbar hr {
-  width: 24px;
-  border: 0;
-  border-top: 1px solid var(--border);
-  margin: 4px 0;
-}
+.tool-menu.open { display: block; }
+.tool-menu-h { font-size: 11px; color: var(--muted); padding: 6px 8px 4px; }
+.tool-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.tool-row:hover { background: var(--hover); }
+.tool-row [data-star] { margin-left: auto; width: 22px; height: 22px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; }
+.tool-row [data-star].on { color: var(--gold); }
+.crypto-src { max-width: 158px; }
 .center {
   flex: 1;
   display: flex;

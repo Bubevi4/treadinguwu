@@ -1,6 +1,6 @@
 import { api, download, esc, ticker, exchange } from "./api.js";
 import { ChartPane, CHART_TYPES, newUid } from "./chart.js";
-import { TOOLS } from "./drawings.js";
+import { GROUPS, GROUP_OF, TOOL_BY_ID, isSelectTool } from "./drawings.js";
 import {
   INDICATORS,
   BY_ID,
@@ -74,6 +74,10 @@ class App {
       utc: false,
       stayInDrawMode: false,
       syncCrosshair: false,
+      magnet: false,
+      cryptoSource: "auto",
+      favoriteTools: [],
+      drawGroup: {},
       ...this.state.settings,
     };
     this.state.settings = this.settings;
@@ -83,10 +87,13 @@ class App {
     await this.loadCustomIndicators();
     this.buildToolbar();
     this.buildDrawbar();
+    const drawingsRestored = this.restoreDrawings();
     this.setLayout(this.state.layout, false);
+    if (drawingsRestored) this.persist(true);
     this.panels = initPanels(this);
     this.bindKeys();
     this.listenAlerts();
+    window.addEventListener("pagehide", () => this.flushState());
     this.checkHealth();
     setInterval(() => this.checkHealth(), 60000);
     setTimeout(() => this.checkUpdateStatus(true), 5000);
@@ -94,17 +101,57 @@ class App {
   }
 
   // ---------- persistence ----------
-  persist() {
+  snapshotState() {
     this.state.panes = this.panes.map((p) => p.cfg);
     this.state.active = this.panes.indexOf(this.active);
+  }
+  persist(immediate = false) {
+    this.snapshotState();
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(
-      () =>
-        api
-          .put("/api/state", this.state)
-          .catch((e) => this.toast(tr("app.saveErr", "Couldn't save: {msg}", { msg: e.message }), "err")),
-      400,
-    );
+    const send = () =>
+      api
+        .put("/api/state", this.state)
+        .catch((e) => this.toast(tr("app.saveErr", "Couldn't save: {msg}", { msg: e.message }), "err"));
+    if (immediate) return send();
+    this.saveTimer = setTimeout(send, 400);
+  }
+  flushState() {
+    this.snapshotState();
+    if (!this.saveTimer) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    try {
+      fetch("/api/state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "x-qt": "1" },
+        body: JSON.stringify(this.state),
+        keepalive: true,
+      });
+    } catch {
+      /* tab is closing */
+    }
+  }
+  restoreDrawings() {
+    try {
+      const local = JSON.parse(localStorage.getItem("qt-drawings-v1") || "null");
+      if (!local?.drawings || !(local.at > (this.state.drawingsSavedAt || 0))) return false;
+      this.state.drawings = local.drawings;
+      this.state.drawingsSavedAt = local.at;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  rememberDrawings() {
+    this.state.drawingsSavedAt = Date.now();
+    try {
+      localStorage.setItem(
+        "qt-drawings-v1",
+        JSON.stringify({ at: this.state.drawingsSavedAt, drawings: this.state.drawings }),
+      );
+    } catch {
+      /* private mode or a full disk */
+    }
   }
   getDrawings(symbol) {
     return structuredClone(this.state.drawings[symbol] || []);
@@ -120,10 +167,11 @@ class App {
         rr,
       }),
     );
+    this.rememberDrawings();
     for (const p of this.panes)
       if (p.cfg.symbol === symbol && p.drawings.items !== items)
         p.drawings.setItems(this.getDrawings(symbol));
-    this.persist();
+    this.persist(true);
   }
 
   // ---------- custom indicators ----------
@@ -261,6 +309,24 @@ class App {
       this.persist();
     };
     $("#symbolBtn").onclick = () => this.openSymbolSearch();
+    const sources = [
+      ["auto", tr("src.auto", "Crypto: auto")],
+      ["binance", "Binance"],
+      ["binance-futures", tr("src.futures", "Binance futures")],
+      ["bybit", "Bybit"],
+      ["coinbase", "Coinbase"],
+      ["kraken", "Kraken"],
+      ["blofin", "BloFin"],
+    ];
+    const src = $("#cryptoSrc");
+    src.innerHTML = sources.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("");
+    src.value = sources.some(([v]) => v === this.settings.cryptoSource) ? this.settings.cryptoSource : "auto";
+    src.title = tr("src.title", "Where crypto prices come from");
+    src.onchange = () => {
+      this.settings.cryptoSource = src.value;
+      this.persist();
+      for (const p of this.panes) p.load({ keepView: true });
+    };
     $("#indicatorsBtn").onclick = () => this.openIndicatorPicker();
     $("#compareBtn").onclick = () =>
       this.openSymbolSearch(
@@ -343,21 +409,48 @@ class App {
     this.persist();
   }
 
+  toolTip(t) {
+    const base = tr(`tool.${t.id}`, t.label);
+    if (t.freehand) return `${base} — ${tr("draw.drag", "drag on the chart")}`;
+    if (t.points === 0 && !t.select && t.id !== "eraser")
+      return `${base} — ${tr("draw.finish", "double-click or right-click to finish")}`;
+    return base;
+  }
+
   buildDrawbar() {
     const bar = $("#drawbar");
+    const favs = (this.settings.favoriteTools || []).filter((id) => TOOL_BY_ID[id] && !isSelectTool(id));
+    const slot = (g) => {
+      const id = TOOL_BY_ID[this.settings.drawGroup?.[g.id]] ? this.settings.drawGroup[g.id] : g.tools[0].id;
+      const t = TOOL_BY_ID[id];
+      return `<div class="tool-slot" data-group="${g.id}"><button data-tool="${t.id}" title="${esc(this.toolTip(t))}"><svg viewBox="0 0 24 24">${t.icon}</svg></button><button class="chev" data-menu="${g.id}" title="${esc(tr("draw.more", "All tools in this group"))}"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button></div>`;
+    };
     bar.innerHTML =
-      TOOLS.map(
-        (t, i) =>
-          `${i === 1 ? "<hr>" : ""}<button data-tool="${t.id}" title="${esc(tr(`tool.${t.id}`, t.label))}"><svg viewBox="0 0 24 24">${t.icon}</svg></button>`,
-      ).join("") +
-      `<hr><button data-act="alert" title="${esc(tr("draw.alert", "Alert when price crosses the selected line"))}"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg></button>` +
+      (favs.length
+        ? `<div class="favs">${favs
+            .map((id) => `<button data-tool="${id}" data-fav="1" title="${esc(this.toolTip(TOOL_BY_ID[id]))}"><svg viewBox="0 0 24 24">${TOOL_BY_ID[id].icon}</svg></button>`)
+            .join("")}</div><hr>`
+        : "") +
+      GROUPS.map(slot).join("") +
+      `<hr><button data-act="magnet" title="${esc(tr("draw.magnet", "Magnet: snap drawings to open, high, low or close"))}"><svg viewBox="0 0 24 24"><path d="M7 4v8a5 5 0 0 0 10 0V4"/><path d="M7 4h3v6H7zM14 4h3v6h-3z"/></svg></button>` +
+      `<button data-act="alert" title="${esc(tr("draw.alert", "Alert when price crosses the selected line"))}"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20h4"/></svg></button>` +
       `<button data-act="delete" title="${esc(tr("draw.delete", "Delete selected drawing (Delete key)"))}"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>` +
       `<button data-act="clear" title="${esc(tr("draw.clear", "Remove all drawings on this symbol"))}"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>`;
     bar.onclick = (e) => {
+      const menu = e.target.closest("[data-menu]");
+      if (menu) {
+        e.stopPropagation();
+        this.openToolMenu(menu);
+        return;
+      }
       const b = e.target.closest("button");
       if (!b) return;
-      if (b.dataset.tool)
-        this.setTool(this.tool === b.dataset.tool ? "cursor" : b.dataset.tool);
+      if (b.dataset.tool) this.setTool(this.tool === b.dataset.tool ? "cursor" : b.dataset.tool);
+      if (b.dataset.act === "magnet") {
+        this.settings.magnet = !this.settings.magnet;
+        this.persist();
+        this.refreshDrawbar();
+      }
       if (b.dataset.act === "alert") this.alertOnSelectedDrawing();
       if (b.dataset.act === "delete" && !this.active.deleteSelectedDrawing())
         this.toast(tr("draw.selectFirst", "Click a drawing first to select it."));
@@ -367,16 +460,105 @@ class App {
       )
         this.active.clearDrawings();
     };
-    this.setTool("cursor");
+    bar.oncontextmenu = (e) => {
+      const b = e.target.closest("[data-tool]");
+      if (!b || isSelectTool(b.dataset.tool)) return;
+      e.preventDefault();
+      this.toggleFavorite(b.dataset.tool);
+    };
+    if (!this._toolMenuDoc) {
+      this._toolMenuDoc = (e) => {
+        if (e.target.closest?.("#toolMenu") || e.target.closest?.("[data-menu]")) return;
+        this.closeToolMenu();
+      };
+      document.addEventListener("mousedown", this._toolMenuDoc);
+    }
+    this.setTool(this.tool || "cursor");
+  }
+
+  refreshDrawbar() {
+    document.querySelectorAll("#drawbar .tool-slot").forEach((slot) => {
+      const g = GROUPS.find((x) => x.id === slot.dataset.group);
+      if (!g) return;
+      const id = TOOL_BY_ID[this.settings.drawGroup?.[g.id]] ? this.settings.drawGroup[g.id] : g.tools[0].id;
+      const btn = slot.querySelector("[data-tool]");
+      const t = TOOL_BY_ID[id];
+      if (btn.dataset.tool !== id) {
+        btn.dataset.tool = id;
+        btn.title = this.toolTip(t);
+        btn.querySelector("svg").innerHTML = t.icon;
+      }
+      btn.classList.toggle("active", id === this.tool);
+    });
+    document.querySelectorAll("#drawbar [data-fav]").forEach((b) => b.classList.toggle("active", b.dataset.tool === this.tool));
+    document.querySelector("#drawbar [data-act=magnet]")?.classList.toggle("active", !!this.settings.magnet);
+  }
+
+  openToolMenu(btn) {
+    const g = GROUPS.find((x) => x.id === btn.dataset.menu);
+    if (!g) return;
+    let menu = document.getElementById("toolMenu");
+    if (!menu) {
+      menu = document.createElement("div");
+      menu.id = "toolMenu";
+      menu.className = "tool-menu";
+      document.body.appendChild(menu);
+    }
+    const favs = new Set(this.settings.favoriteTools || []);
+    menu.innerHTML =
+      `<div class="tool-menu-h">${esc(tr(`group.${g.id}`, g.label))}</div>` +
+      g.tools
+        .map(
+          (t) =>
+            `<div class="tool-row" data-tool="${t.id}"><svg viewBox="0 0 24 24">${t.icon}</svg><span>${esc(this.toolTip(t))}</span><button type="button" data-star="${t.id}" class="${favs.has(t.id) ? "on" : ""}" title="${esc(tr("draw.fav", "Pin to favorites. Right-click a tool does the same."))}">★</button></div>`,
+        )
+        .join("");
+    const r = btn.getBoundingClientRect();
+    menu.style.left = `${r.right + 8}px`;
+    menu.style.top = `${Math.max(8, Math.min(r.top, window.innerHeight - 380))}px`;
+    menu.classList.add("open");
+    menu.onclick = (e) => {
+      const star = e.target.closest("[data-star]");
+      if (star) {
+        e.stopPropagation();
+        this.toggleFavorite(star.dataset.star);
+        return;
+      }
+      const row = e.target.closest("[data-tool]");
+      if (!row) return;
+      this.settings.drawGroup = { ...this.settings.drawGroup, [g.id]: row.dataset.tool };
+      this.setTool(row.dataset.tool);
+      this.closeToolMenu();
+      this.refreshDrawbar();
+    };
+  }
+
+  closeToolMenu() {
+    document.getElementById("toolMenu")?.classList.remove("open");
+  }
+
+  toggleFavorite(id) {
+    if (!TOOL_BY_ID[id] || isSelectTool(id)) return;
+    const cur = this.settings.favoriteTools || [];
+    this.settings.favoriteTools = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    this.persist();
+    const keep = this.tool;
+    this.buildDrawbar();
+    this.setTool(keep);
   }
 
   setTool(tool) {
-    this.tool = tool;
-    document
-      .querySelectorAll("#drawbar [data-tool]")
-      .forEach((b) => b.classList.toggle("active", b.dataset.tool === tool));
-    for (const p of this.panes) p.setInteractive(tool === "cursor");
-    document.body.style.cursor = tool === "cursor" ? "" : "crosshair";
+    const known = TOOL_BY_ID[tool] || tool === "replay-pick" || tool === "anchor-pick";
+    this.tool = known ? tool : "cursor";
+    const group = GROUP_OF[this.tool];
+    if (group && this.settings.drawGroup?.[group] !== this.tool) {
+      this.settings.drawGroup = { ...this.settings.drawGroup, [group]: this.tool };
+      this.persist();
+    }
+    this.refreshDrawbar();
+    for (const p of this.panes) p.setInteractive(isSelectTool(this.tool));
+    document.body.style.cursor =
+      this.tool === "pointer" ? "default" : this.tool === "dot" ? "crosshair" : isSelectTool(this.tool) ? "" : "crosshair";
   }
 
   // ---------- modals ----------
@@ -399,7 +581,7 @@ class App {
   openSymbolSearch(initial = "", onPick = null, title = tr("app.symbolSearch", "Symbol search")) {
     const card = this.modal(
       title,
-      `<input class="search-in" id="symQ" placeholder="${esc(tr("app.symbolPlaceholder", "BTC, AAPL, EURUSD, ^FTSE, VOD.L…"))}" autocomplete="off" value="${esc(initial)}"><div class="list" id="symList"></div><div class="hint-text" style="margin-top:8px">${esc(tr("app.symbolHelp", "Crypto: Binance (falls back to Coinbase and Kraken). US stocks and ETFs: Nasdaq. Forex: Kraken. Global indices, futures and non-US stocks use Yahoo symbols (YAHOO:^FTSE, YAHOO:GC=F) when Yahoo is reachable."))}</div>`,
+      `<input class="search-in" id="symQ" placeholder="${esc(tr("app.symbolPlaceholder", "BTC, AAPL, EURUSD, ^FTSE, VOD.L…"))}" autocomplete="off" value="${esc(initial)}"><div class="list" id="symList"></div><div class="hint-text" style="margin-top:8px">${esc(tr("app.symbolHelp", "Crypto: Binance, Bybit and Coinbase spot and perpetuals, plus Kraken. US stocks and ETFs: Nasdaq. Forex: Kraken. Global indices, futures and non-US stocks use Yahoo symbols (YAHOO:^FTSE, YAHOO:GC=F) when Yahoo is reachable."))}</div>`,
     );
     const q = card.querySelector("#symQ"),
       list = card.querySelector("#symList");
@@ -824,6 +1006,10 @@ class App {
       case "ray": return line("right", tr("app.lineRay", "Ray"));
       case "extended": return line("both", tr("app.lineExt", "Extended line"));
       case "channel": return line("none", tr("app.lineChan", "Channel's first line"));
+      case "info": return line("none", tr("tool.info", "Info line"));
+      case "angle": return line("none", tr("tool.angle", "Trend angle"));
+      case "flattb": return { kind: "value", v: Number(b.price.toPrecision(8)) };
+      case "crossline": return { kind: "value", v: Number(a.price.toPrecision(8)) };
       default: return null;
     }
   }

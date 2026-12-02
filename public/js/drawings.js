@@ -1,90 +1,184 @@
 // Drawing tools, rendered as a Lightweight Charts series primitive. Points are stored as
 // { time (UTC seconds), price } so drawings stay put when you change timeframe.
 import { tr } from "./i18n.js";
+import { drawExtra } from "./draw-extra.js";
 
-export const TOOLS = [
-  { id: "cursor", label: "Cursor", icon: '<path d="M5 3l14 7-6 2-2 6z"/>' },
+const tool = (id, label, points, icon, extra = {}) => ({ id, label, points, icon, hit: "poly", ...extra });
+
+export const GROUPS = [
   {
-    id: "trend",
-    label: "Trend line",
-    points: 2,
-    icon: '<path d="M4 19L20 5"/><circle cx="4" cy="19" r="1.6"/><circle cx="20" cy="5" r="1.6"/>',
+    id: "cursors",
+    label: "Cursors",
+    tools: [
+      tool("cursor", "Cursor", 0, '<path d="M5 3l14 7-6 2-2 6z"/>', { hit: "point", select: true }),
+      tool("dot", "Dot", 0, '<circle cx="12" cy="12" r="3" fill="currentColor"/>', { hit: "point", select: true }),
+      tool("pointer", "Arrow", 0, '<path d="M6 4l12 8-5 .5L11 18z"/>', { hit: "point", select: true }),
+      tool("eraser", "Eraser", 0, '<path d="M4 14l7-8 7 7-4 4H8zM8 17h8"/>', { hit: "point" }),
+    ],
   },
   {
-    id: "ray",
-    label: "Ray",
-    points: 2,
-    icon: '<path d="M4 19L21 4"/><circle cx="4" cy="19" r="1.6"/><circle cx="11" cy="13" r="1.6"/>',
-  },
-  {
-    id: "extended",
-    label: "Extended line",
-    points: 2,
-    icon: '<path d="M2 21L22 3"/><circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="9" r="1.6"/>',
-  },
-  {
-    id: "hline",
-    label: "Horizontal line",
-    points: 1,
-    icon: '<path d="M3 12h18"/><circle cx="12" cy="12" r="1.6"/>',
-  },
-  {
-    id: "hray",
-    label: "Horizontal ray",
-    points: 1,
-    icon: '<path d="M8 12h13"/><circle cx="8" cy="12" r="1.6"/>',
-  },
-  {
-    id: "vline",
-    label: "Vertical line",
-    points: 1,
-    icon: '<path d="M12 3v18"/><circle cx="12" cy="12" r="1.6"/>',
-  },
-  {
-    id: "channel",
-    label: "Parallel channel",
-    points: 3,
-    icon: '<path d="M3 15L15 5M9 21l12-10"/>',
-  },
-  {
-    id: "rect",
-    label: "Rectangle",
-    points: 2,
-    icon: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
+    id: "lines",
+    label: "Trend lines",
+    tools: [
+      tool("trend", "Trend line", 2, '<path d="M4 19L20 5"/><circle cx="4" cy="19" r="1.6"/><circle cx="20" cy="5" r="1.6"/>', { hit: "segment" }),
+      tool("ray", "Ray", 2, '<path d="M4 19L21 4"/><circle cx="4" cy="19" r="1.6"/><circle cx="11" cy="13" r="1.6"/>', { hit: "ray" }),
+      tool("info", "Info line", 2, '<path d="M4 19L20 5"/><path d="M14 4h6v6"/>', { hit: "segment" }),
+      tool("extended", "Extended line", 2, '<path d="M2 21L22 3"/><circle cx="8" cy="16" r="1.6"/><circle cx="16" cy="9" r="1.6"/>', { hit: "extended" }),
+      tool("angle", "Trend angle", 2, '<path d="M4 19h16M4 19L18 6"/>', { hit: "segment" }),
+      tool("hline", "Horizontal line", 1, '<path d="M3 12h18"/><circle cx="12" cy="12" r="1.6"/>', { hit: "hline" }),
+      tool("hray", "Horizontal ray", 1, '<path d="M8 12h13"/><circle cx="8" cy="12" r="1.6"/>', { hit: "hray" }),
+      tool("vline", "Vertical line", 1, '<path d="M12 3v18"/><circle cx="12" cy="12" r="1.6"/>', { hit: "vline" }),
+      tool("crossline", "Cross line", 1, '<path d="M12 3v18M3 12h18"/>', { hit: "cross" }),
+      tool("channel", "Parallel channel", 3, '<path d="M3 15L15 5M9 21l12-10"/>', { hit: "channel" }),
+      tool("regression", "Regression trend", 2, '<path d="M3 17l5-3 4 2 5-6 4 2"/>', { hit: "segment" }),
+      tool("flattb", "Flat top/bottom", 2, '<path d="M4 8h16M4 16v-8"/>', { hit: "segment" }),
+      tool("disjoint", "Disjoint channel", 3, '<path d="M3 16l10-8M8 20l10-8"/>', { hit: "channel" }),
+      tool("pitchfork", "Pitchfork", 3, '<path d="M12 20V6M12 10L4 16M12 10l8 6"/>'),
+      tool("schiff", "Schiff pitchfork", 3, '<path d="M8 18V6M8 10L3 16M8 10l8 6"/>'),
+      tool("modschiff", "Modified Schiff pitchfork", 3, '<path d="M6 18V7M6 11L3 16M6 11l10 5"/>'),
+      tool("insidefork", "Inside pitchfork", 3, '<path d="M12 16V6M12 10L6 15M12 10l6 5"/>'),
+    ],
   },
   {
     id: "fib",
-    label: "Fib retracement",
-    points: 2,
-    icon: '<path d="M3 5h18M3 10h18M3 14h18M3 19h18" stroke-dasharray="2 2"/>',
+    label: "Fibonacci and Gann",
+    tools: [
+      tool("fib", "Fib retracement", 2, '<path d="M3 5h18M3 10h18M3 14h18M3 19h18"/>', { hit: "box" }),
+      tool("fibext", "Trend-based Fib extension", 3, '<path d="M4 18l6-8 4 3 6-9M3 12h18"/>', { hit: "box" }),
+      tool("fibchannel", "Fib channel", 3, '<path d="M3 16l12-8M6 20l12-8M9 22l12-8"/>', { hit: "channel" }),
+      tool("fibtime", "Fib time zone", 2, '<path d="M6 4v16M10 4v16M14 4v16M19 4v16"/>', { hit: "box" }),
+      tool("fibfan", "Fib speed resistance fan", 2, '<path d="M4 19L20 5M4 19L20 10M4 19L20 15"/>'),
+      tool("fibtimex", "Trend-based Fib time", 3, '<path d="M5 19l6-6 4 3M12 4v16"/>', { hit: "box" }),
+      tool("fibcircles", "Fib circles", 2, '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/>', { hit: "circle" }),
+      tool("fibspiral", "Fib spiral", 2, '<path d="M12 12c4 0 6-2 6-5s-3-4-6-2-2 6 2 8 8 0 8-5"/>'),
+      tool("fibarcs", "Fib speed resistance arcs", 2, '<path d="M5 18a8 8 0 0 1 14-6"/>', { hit: "circle" }),
+      tool("fibwedge", "Fib wedge", 3, '<path d="M4 18L20 6M4 18L20 14"/>'),
+      tool("pitchfan", "Pitchfan", 3, '<path d="M12 20L4 8M12 20L12 6M12 20L20 8"/>'),
+      tool("gannbox", "Gann box", 2, '<rect x="4" y="5" width="16" height="14"/><path d="M4 12h16M12 5v14"/>', { hit: "box" }),
+      tool("gannsq", "Gann square fixed", 2, '<rect x="5" y="5" width="14" height="14"/>', { hit: "box" }),
+      tool("gannsquare", "Gann square", 2, '<rect x="4" y="4" width="16" height="16"/><path d="M4 20L20 4"/>', { hit: "box" }),
+      tool("gannfan", "Gann fan", 2, '<path d="M4 19L20 5M4 19L20 10M4 19L20 15M4 19L14 5"/>'),
+    ],
+  },
+  {
+    id: "patterns",
+    label: "Patterns",
+    tools: [
+      tool("xabcd", "XABCD pattern", 5, '<path d="M3 16l4-8 4 6 4-7 5 8"/>', { labels: ["X", "A", "B", "C", "D"] }),
+      tool("cypher", "Cypher pattern", 5, '<path d="M3 14l5-7 3 8 5-9 4 7"/>', { labels: ["X", "A", "B", "C", "D"] }),
+      tool("abcd", "ABCD pattern", 4, '<path d="M4 16l5-9 4 7 7-8"/>', { labels: ["A", "B", "C", "D"] }),
+      tool("tripat", "Triangle pattern", 4, '<path d="M4 18l8-12 8 12M6 14h12"/>', { labels: ["A", "B", "C", "D"] }),
+      tool("threedrives", "Three drives pattern", 7, '<path d="M2 16l3-6 3 5 3-7 3 5 3-6 3 5"/>', { labels: ["0", "1", "2", "3", "4", "5", "6"] }),
+      tool("hs", "Head and shoulders", 7, '<path d="M2 16l3-5 2 4 3-9 3 9 2-4 3 5"/>', { labels: ["LS", "N", "H", "N", "RS", "N", "N"] }),
+      tool("elliott5", "Elliott impulse (12345)", 6, '<path d="M3 18l3-6 2 3 3-8 2 4 4-7"/>', { labels: ["0", "1", "2", "3", "4", "5"] }),
+      tool("elliotttri", "Elliott triangle (ABCDE)", 6, '<path d="M3 16l4-6 3 4 3-5 3 4 4-3"/>', { labels: ["0", "A", "B", "C", "D", "E"] }),
+      tool("elliott3", "Elliott triple combo (WXYXZ)", 6, '<path d="M3 16l4-7 3 5 4-6 3 4 4-5"/>', { labels: ["0", "W", "X", "Y", "X", "Z"] }),
+      tool("elliottabc", "Elliott correction (ABC)", 4, '<path d="M4 17l5-9 4 6 7-8"/>', { labels: ["0", "A", "B", "C"] }),
+      tool("elliottwxy", "Elliott double combo (WXY)", 4, '<path d="M4 16l6-8 4 5 6-7"/>', { labels: ["0", "W", "X", "Y"] }),
+      tool("cyclic", "Cyclic lines", 2, '<path d="M6 4v16M12 4v16M18 4v16"/>', { hit: "box" }),
+      tool("timecycles", "Time cycles", 2, '<path d="M4 16a4 4 0 0 1 8 0a4 4 0 0 1 8 0"/>', { hit: "box" }),
+      tool("sine", "Sine line", 2, '<path d="M3 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/>'),
+    ],
+  },
+  {
+    id: "forecast",
+    label: "Forecasting",
+    tools: [
+      tool("long", "Long position", 2, '<rect x="4" y="5" width="16" height="7" fill="currentColor" fill-opacity=".25"/><rect x="4" y="12" width="16" height="7"/>', { hit: "box" }),
+      tool("short", "Short position", 2, '<rect x="4" y="5" width="16" height="7"/><rect x="4" y="12" width="16" height="7" fill="currentColor" fill-opacity=".25"/>', { hit: "box" }),
+      tool("forecast", "Forecast", 2, '<path d="M4 16l8-8 3 3M15 8h5v5"/>', { hit: "segment" }),
+      tool("barspattern", "Bars pattern", 2, '<path d="M6 16V9M10 17V7M14 15v-6M18 16V8"/>', { hit: "box" }),
+      tool("ghost", "Ghost feed", 2, '<path d="M6 16V9M10 17V7M14 15v-6M18 16V8"/>', { hit: "box" }),
+      tool("projection", "Projection", 3, '<path d="M4 16l6-8M12 14l6-8"/>'),
+    ],
+  },
+  {
+    id: "volume",
+    label: "Volume tools",
+    tools: [
+      tool("avwap", "Anchored VWAP", 1, '<path d="M4 16c3-1 4-6 8-6s5 5 8 4"/>'),
+      tool("fixedvp", "Fixed range volume profile", 2, '<path d="M6 18V6M10 18V8M14 18v-4"/>', { hit: "box" }),
+      tool("anchoredvp", "Anchored volume profile", 1, '<path d="M8 18V7M12 18V6M16 18v-9"/>', { hit: "box" }),
+    ],
+  },
+  {
+    id: "shapes",
+    label: "Shapes",
+    tools: [
+      tool("brush", "Brush", 0, '<path d="M4 16c2-1 3-4 5-4s2 3 4 3 3-5 7-6"/>', { freehand: true }),
+      tool("highlighter", "Highlighter", 0, '<path d="M4 15c3-1 4-3 7-3s3 2 6 2 3-2 4-3"/>', { freehand: true }),
+      tool("arrow", "Arrow", 2, '<path d="M5 18L18 6M11 6h7v7"/>', { hit: "segment" }),
+      tool("arrowmarker", "Arrow marker", 1, '<path d="M12 19V7M8 11l4-5 4 5"/>', { hit: "point" }),
+      tool("arrowup", "Arrow mark up", 1, '<path d="M12 19V6M7 11l5-6 5 6"/>', { hit: "point" }),
+      tool("arrowdown", "Arrow mark down", 1, '<path d="M12 5v13M7 13l5 6 5-6"/>', { hit: "point" }),
+      tool("rect", "Rectangle", 2, '<rect x="4" y="6" width="16" height="12" rx="1"/>', { hit: "box" }),
+      tool("rotrect", "Rotated rectangle", 3, '<path d="M7 16l8-8 4 4-8 8z"/>'),
+      tool("path", "Path", 0, '<path d="M4 16l5-3 3 4 8-9"/>'),
+      tool("circle", "Circle", 2, '<circle cx="12" cy="12" r="7"/>', { hit: "circle" }),
+      tool("ellipse", "Ellipse", 2, '<ellipse cx="12" cy="12" rx="8" ry="5"/>', { hit: "box" }),
+      tool("polyline", "Polyline", 0, '<path d="M4 16l4-8 5 5 7-9"/>'),
+      tool("triangle", "Triangle", 3, '<path d="M12 5L20 19H4z"/>'),
+      tool("arc", "Arc", 3, '<path d="M5 17a8 8 0 0 1 14-4"/>'),
+      tool("curve", "Curve", 3, '<path d="M4 17q8-14 16 0"/>'),
+      tool("doublecurve", "Double curve", 4, '<path d="M3 16c4-8 6 8 9 0s6 6 9-2"/>'),
+    ],
+  },
+  {
+    id: "notes",
+    label: "Annotation",
+    tools: [
+      tool("text", "Text", 1, '<path d="M5 6h14M12 6v13"/>', { hit: "point", asks: true }),
+      tool("anchored", "Anchored text", 1, '<circle cx="8" cy="16" r="1.5" fill="currentColor"/><path d="M8 14V6h8"/>', { hit: "point", asks: true }),
+      tool("note", "Note", 1, '<path d="M6 5h8l4 4v10H6z"/>', { hit: "point", asks: true }),
+      tool("pricenote", "Price note", 1, '<path d="M5 8h9l3 4-3 4H5z"/>', { hit: "point", asks: true }),
+      tool("pin", "Pin", 1, '<path d="M12 21s6-5.2 6-9a6 6 0 1 0-12 0c0 3.8 6 9 6 9z"/>', { hit: "point" }),
+      tool("callout", "Callout", 2, '<path d="M5 16l4-4h9v-6H8v6"/>', { hit: "segment", asks: true }),
+      tool("comment", "Comment", 1, '<path d="M5 6h14v9H9l-4 3z"/>', { hit: "point", asks: true }),
+      tool("pricelabel", "Price label", 1, '<rect x="4" y="8" width="16" height="8" rx="2"/>', { hit: "point" }),
+      tool("signpost", "Signpost", 1, '<path d="M12 21V8M7 8h10l-2-3H9z"/>', { hit: "point", asks: true }),
+      tool("flagmark", "Flag mark", 1, '<path d="M7 20V4M7 4h9l-2 3 2 3H7"/>', { hit: "point", asks: true }),
+    ],
+  },
+  {
+    id: "icons",
+    label: "Icons",
+    tools: [
+      ["icon_up", "Up", "▲"],
+      ["icon_down", "Down", "▼"],
+      ["icon_star", "Star", "★"],
+      ["icon_dot", "Dot", "●"],
+      ["icon_diamond", "Diamond", "◆"],
+      ["icon_check", "Check", "✓"],
+      ["icon_x", "Cross", "✕"],
+      ["icon_alert", "Alert", "!"],
+      ["icon_dollar", "Dollar", "$"],
+      ["icon_flag", "Flag", "⚑"],
+    ].map(([id, label, glyph]) =>
+      tool(id, label, 1, `<text x="12" y="16" text-anchor="middle" font-size="13" fill="currentColor" stroke="none">${glyph}</text>`, { hit: "point", glyph }),
+    ),
   },
   {
     id: "measure",
-    label: "Price range / measure",
-    points: 2,
-    icon: '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>',
-  },
-  {
-    id: "long",
-    label: "Long position",
-    points: 2,
-    icon: '<rect x="4" y="5" width="16" height="7" fill="currentColor" fill-opacity=".25"/><rect x="4" y="12" width="16" height="7"/>',
-  },
-  {
-    id: "short",
-    label: "Short position",
-    points: 2,
-    icon: '<rect x="4" y="5" width="16" height="7"/><rect x="4" y="12" width="16" height="7" fill="currentColor" fill-opacity=".25"/>',
-  },
-  {
-    id: "text",
-    label: "Text note",
-    points: 1,
-    icon: '<path d="M5 6h14M12 6v13"/>',
+    label: "Measure",
+    tools: [
+      tool("measure", "Date and price range", 2, '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4M4 12h16"/>', { hit: "box" }),
+      tool("pricerange", "Price range", 2, '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>', { hit: "box" }),
+      tool("daterange", "Date range", 2, '<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>', { hit: "box" }),
+    ],
   },
 ];
+
+export const TOOLS = GROUPS.flatMap((g) => g.tools);
 export const TOOL_BY_ID = Object.fromEntries(TOOLS.map((t) => [t.id, t]));
-export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
+export const GROUP_OF = Object.fromEntries(GROUPS.flatMap((g) => g.tools.map((t) => [t.id, g.id])));
+export const SELECT_TOOLS = new Set(TOOLS.filter((t) => t.select).map((t) => t.id));
+export function isSelectTool(id) {
+  return SELECT_TOOLS.has(id);
+}
+
+export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618];
+const FIB_EXT = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2.618];
+const PITCH = { pitchfork: "andrews", schiff: "schiff", modschiff: "modschiff", insidefork: "inside" };
 
 // Shift: the end point `b` locked to the nearest 45° step from `a` (pixels). axis says when the
 // result is flat ("h") or upright ("v"), so callers can copy the anchor's price or time exactly.
@@ -160,6 +254,13 @@ export class DrawingLayer {
     this.items = items || [];
     this.selected = null;
     this.update();
+  }
+
+  barsBetween(t1, t2) {
+    const bars = this.pane.shown || this.pane.bars || [];
+    const lo = Math.min(t1, t2),
+      hi = Math.max(t1, t2);
+    return bars.filter((bar) => bar.time >= lo && bar.time <= hi);
   }
 
   draw(ctx, size) {
@@ -365,6 +466,7 @@ export class DrawingLayer {
         break;
       }
       default:
+        drawExtra(this, ctx, size, d, pts, color, TOOL_BY_ID[d.type]);
         break;
     }
     if (active) {
@@ -407,41 +509,29 @@ export class DrawingLayer {
       }));
       if (pts.some((p) => p.x == null || p.y == null)) continue;
       const [a, b] = pts;
+      const kind = TOOL_BY_ID[d.type]?.hit || (b ? "segment" : "point");
       let dist = Infinity;
-      if (d.type === "hline") dist = Math.abs(y - a.y);
-      else if (d.type === "hray")
-        dist = x >= a.x - 4 ? Math.abs(y - a.y) : Infinity;
-      else if (d.type === "vline") dist = Math.abs(x - a.x);
-      else if (d.type === "text")
-        dist =
-          x >= a.x - 4 && x <= a.x + 120 && Math.abs(y - a.y) < 12
-            ? 0
-            : Infinity;
-      else if (["rect", "fib", "measure", "long", "short"].includes(d.type)) {
+      if (kind === "hline" || d.type === "hline") dist = Math.abs(y - a.y);
+      else if (kind === "hray" || d.type === "hray") dist = x >= a.x - 4 ? Math.abs(y - a.y) : Infinity;
+      else if (kind === "vline" || d.type === "vline") dist = Math.abs(x - a.x);
+      else if (kind === "cross") dist = Math.min(Math.abs(y - a.y), Math.abs(x - a.x));
+      else if (kind === "point" || d.type === "text")
+        dist = Math.hypot(x - a.x, y - a.y) <= 16 ? 0 : Infinity;
+      else if (kind === "circle" && b) dist = Math.abs(Math.hypot(x - a.x, y - a.y) - Math.hypot(b.x - a.x, b.y - a.y));
+      else if (kind === "box" && b) {
         const inside =
-          x >= Math.min(a.x, b.x) - 4 &&
-          x <= Math.max(a.x, b.x, a.x + 40) + 4 &&
-          y >= Math.min(a.y, b.y) - 40 &&
-          y <= Math.max(a.y, b.y) + 40;
+          x >= Math.min(a.x, b.x) - 6 &&
+          x <= Math.max(a.x, b.x) + 6 &&
+          y >= Math.min(a.y, b.y) - 24 &&
+          y <= Math.max(a.y, b.y) + 24;
         dist = inside ? 3 : Infinity;
-      } else if (b) {
-        const far = (p, q, both) => {
-          const dx = q.x - p.x,
-            dy = q.y - p.y,
-            len = Math.hypot(dx, dy) || 1;
-          return [
-            both ? { x: p.x - (dx / len) * 1e5, y: p.y - (dy / len) * 1e5 } : p,
-            { x: p.x + (dx / len) * 1e5, y: p.y + (dy / len) * 1e5 },
-          ];
-        };
-        const [p, q] =
-          d.type === "ray"
-            ? far(a, b, false)
-            : d.type === "extended"
-              ? far(a, b, true)
-              : [a, b];
-        dist = segDist(p, q);
-      }
+      } else if (kind === "ray" && b) dist = segDist(...farEnds(a, b, false));
+      else if (kind === "extended" && b) dist = segDist(...farEnds(a, b, true));
+      else if (kind === "channel" && b) dist = segDist(a, b);
+      else if (pts.length > 2) {
+        for (let i = 1; i < pts.length; i++) dist = Math.min(dist, segDist(pts[i - 1], pts[i]));
+      } else if (b) dist = segDist(a, b);
+      else dist = Math.hypot(x - a.x, y - a.y);
       if (dist < bestD) {
         bestD = dist;
         best = d;
@@ -449,4 +539,14 @@ export class DrawingLayer {
     }
     return best;
   }
+}
+
+function farEnds(p, q, both) {
+  const dx = q.x - p.x,
+    dy = q.y - p.y,
+    len = Math.hypot(dx, dy) || 1;
+  return [
+    both ? { x: p.x - (dx / len) * 1e5, y: p.y - (dy / len) * 1e5 } : p,
+    { x: p.x + (dx / len) * 1e5, y: p.y + (dy / len) * 1e5 },
+  ];
 }

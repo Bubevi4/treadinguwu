@@ -248,7 +248,7 @@ async function handle(req, res) {
       return send(
         res,
         200,
-        await data.getCandles(q.symbol, q.tf || "1D", q.limit),
+        await data.getCandles(q.symbol, q.tf || "1D", q.limit, q.source),
       );
     if (p === "/api/quotes")
       return send(

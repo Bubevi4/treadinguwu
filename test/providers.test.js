@@ -30,7 +30,8 @@ globalThis.fetch = async (url, opts = {}) => {
     throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
   if (m) return new Response("blocked", { status: m });
   if (u.host === "api.exchange.coinbase.com") {
-    const end = Date.parse(u.searchParams.get("end")) / 1000;
+    const endRaw = u.searchParams.get("end");
+    const end = endRaw ? Date.parse(endRaw) / 1000 : Infinity;
     const rows = btc
       .filter((b) => b.time < end)
       .slice(-300)
