@@ -3,17 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Quant Terminal</title>
+    <title>OpenTraderTerminal</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232962ff'/%3E%3Cpath d='M7 21l6-7 5 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
     />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fragment+Mono&family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@1&display=swap" />
     <link rel="stylesheet" href="/css/app.css" />
   </head>
   <body>
     <header class="topbar">
-      <div class="brand" title="Quant Terminal">
+      <div class="brand" title="OpenTraderTerminal (OTT)">
         <svg viewBox="0 0 32 32" width="22" height="22">
           <rect width="32" height="32" rx="7" fill="var(--accent)" />
           <path
@@ -116,7 +115,6 @@
             <button data-tab="financials">Financials</button>
             <button data-tab="paper">Paper trading</button>
             <button data-tab="editor">Indicator editor</button>
-          <button data-tab="ptq">PTQ</button>
             <div class="spacer"></div>
             <button id="bottomToggle" class="icon" title="Show / hide panel">
               <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
@@ -152,8 +150,8 @@
         chartBlocked.style.cssText = "position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:9999;max-width:480px;padding:14px 18px;border-radius:8px;background:#7a1f1f;color:#fff;font:14px/1.4 sans-serif";
         chartBlocked.textContent = location.protocol === "file:"
           ? (isRu
-            ? "Вы открыли файл напрямую, поэтому браузер блокирует графики и кнопки. Закройте эту вкладку. В папке quant-terminal дважды нажмите start.bat (Windows) или start.command (Mac), либо запустите ./start.sh (Linux) — откроется адрес вида http://localhost:3777."
-            : "You opened this file directly, so the browser blocks the chart and the buttons. Close this tab. In the Quant Terminal folder, double-click start.command (Mac) or start.bat (Windows), or run ./start.sh (Linux). It opens the app in your browser at a localhost address, usually http://localhost:3777.")
+            ? "Вы открыли файл напрямую, поэтому браузер блокирует графики и кнопки. Закройте эту вкладку. В папке OpenTraderTerminal дважды нажмите start.bat (Windows) или start.command (Mac), либо запустите ./start.sh (Linux). Откроется адрес вида http://localhost:3777."
+            : "You opened this file directly, so the browser blocks the chart and the buttons. Close this tab. In the OpenTraderTerminal folder, double-click start.command (Mac) or start.bat (Windows), or run ./start.sh (Linux). It opens the app in your browser at a localhost address, usually http://localhost:3777.")
           : (isRu
             ? "Библиотека графиков не загрузилась, поэтому графики не отображаются. Обычно её блокирует блокировщик рекламы или защита браузера — отключите их для этой страницы и обновите вкладку."
             : "The chart library didn't load, so charts can't draw. An ad blocker or browser shield is the usual cause. Turn it off for this page and reload.");

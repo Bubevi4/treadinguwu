@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Quant Terminal server. Node 18+ and nothing else: no npm install, no build step.
+// OpenTraderTerminal (OTT) server. Node 18+ and nothing else: no npm install, no build step.
 //   node server.js            start on http://localhost:3777 (or the next free port)
 //   node server.js --open     start and open your browser
 //   PORT=4000 node server.js  pick a port
@@ -15,7 +15,6 @@ import * as feeds from "./lib/feeds.js";
 import * as imports from "./lib/imports.js";
 import * as alerts from "./lib/alerts.js";
 import * as store from "./lib/store.js";
-import * as ptq from "./lib/ptq.js";
 import * as info from "./lib/market-info.js";
 import * as updater from "./lib/updater.js";
 import { registerIndicator, INDICATORS } from "./public/lib/indicators.js";
@@ -206,7 +205,7 @@ async function handle(req, res) {
     return send(
       res,
       403,
-      "Forbidden: Quant Terminal only answers to this computer.",
+      "Forbidden: OpenTraderTerminal only answers to this computer.",
     );
   const url = new URL(req.url, "http://localhost");
   let p;
@@ -228,7 +227,7 @@ async function handle(req, res) {
     if (p === "/api/health") {
       return send(res, 200, {
         ok: true,
-        app: "quant-terminal",
+        app: "opentraderterminal",
         root: ROOT,
         version: VERSION,
         node: process.version,
@@ -432,8 +431,8 @@ async function handle(req, res) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          text: "Quant Terminal test alert",
-          content: "Quant Terminal test alert",
+          text: "OpenTraderTerminal test alert",
+          content: "OpenTraderTerminal test alert",
         }),
         signal: AbortSignal.timeout(10000),
       });
@@ -451,7 +450,7 @@ async function handle(req, res) {
           throw httpError(
             400,
             /\/\/\s*@version|^\s*(indicator|study|strategy)\s*\(/m.test(code)
-              ? "This is Pine Script. Quant Terminal indicators are JavaScript, so it can't run as is. Ask your Claude or Codex: \"turn this Pine Script into a Quant Terminal custom indicator\" and paste the code it writes here, or let it save the file for you."
+              ? "This is Pine Script. OpenTraderTerminal indicators are JavaScript, so this file cannot run as it is. Ask your coding agent to turn it into an OTT custom indicator and paste the result here, or let it save the file."
               : "The file must `export default { name, calc(bars, params, ta) { ... } }`. Start from the template (New indicator), or ask your Claude or Codex to write it in the format in docs/custom-indicators.md.",
           );
         const file = `${slug(name)}.js`;
@@ -486,20 +485,6 @@ async function handle(req, res) {
       setTimeout(() => process.exit(0), 100);
       return;
     }
-    // PTQ connector: reads and fail-safe controls only. There is no route here that arms a
-    // strategy or places an order; that stays inside PTQ (`ptq arm-strategy`).
-    if (p === "/api/ptq/status") return send(res, 200, await ptq.status());
-    if (p === "/api/ptq/overview") return send(res, 200, await ptq.overview());
-    if (p === "/api/ptq/check" && req.method === "POST") {
-      try {
-        return send(res, 200, await ptq.check(await readBody(req)));
-      } catch (e) {
-        return send(res, e.status || 502, { error: e.message, code: e.code, problems: e.problems || [], notes: e.notes || [] });
-      }
-    }
-    if (p === "/api/ptq/kill-switch" && req.method === "POST") return send(res, 200, await ptq.engageKillSwitch());
-    const disarmMatch = /^\/api\/ptq\/arms\/([^/]+)\/disarm$/.exec(p);
-    if (disarmMatch && req.method === "POST") return send(res, 200, await ptq.disarm(decodeURIComponent(disarmMatch[1])));
     return send(res, 404, { error: "Unknown endpoint" });
   } catch (e) {
     // Upstream failures are a bad gateway, whatever status the provider used.
@@ -553,7 +538,7 @@ if (isMain) {
   alerts.start();
   updater.startAutoUpdater();
   console.log(
-    `\n  Quant Terminal ${VERSION} is running\n\n  Open:  ${url}\n  Stop:  Ctrl+C\n  Data:  ${store.DATA_DIR}\n`,
+    `\n  OpenTraderTerminal ${VERSION} is running\n\n  Open:  ${url}\n  Stop:  Ctrl+C\n  Data:  ${store.DATA_DIR}\n`,
   );
   if (proxyNote()) console.log(`  ${proxyNote()}\n`);
   if (HOST !== "127.0.0.1" && HOST !== "localhost")

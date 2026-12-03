@@ -1,0 +1,9 @@
+{
+  "identifier": "default",
+  "description": "OpenTraderTerminal window",
+  "windows": ["main"],
+  "permissions": ["core:default"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://localhost:*"]
+  }
+}

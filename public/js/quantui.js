@@ -37,7 +37,7 @@ function render(q) {
       : q.passed === 0
         ? tr("qc.vZero", "It failed every check. The backtest result is most likely luck or tuned to the past.")
         : tr("qc.vSome", "Some checks failed. Part of this result may be luck or tuned to the past.");
-  let html = `<div class="ptq-verdict ${cls}">${esc(tr("qc.passed", "Passed {p} of {t} checks", { p: q.passed, t: total }))}</div><p>${esc(verdict)}</p>`;
+  let html = `<div class="qc-verdict ${cls}">${esc(tr("qc.passed", "Passed {p} of {t} checks", { p: q.passed, t: total }))}</div><p>${esc(verdict)}</p>`;
   html += `<table class="t"><tbody>${q.gates.map((raw) => { const g = trQuantGate(raw); return `<tr><td class="l"><b>${esc(g.label)}</b></td><td class="l muted">${esc(g.value)}</td><td class="${g.pass ? "up" : "down"}">${esc(g.pass ? tr("qc.pass", "Pass") : tr("qc.fail", "Fail"))}</td></tr>`; }).join("")}</tbody></table>`;
 
   if (q.walkForward) {

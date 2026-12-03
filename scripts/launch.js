@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Start Quant Terminal in the background and open your browser. It keeps running after this
+// Start OpenTraderTerminal in the background and open your browser. It keeps running after this
 // terminal closes. If it's already running, this just opens the browser.
 //   node scripts/launch.js            node scripts/launch.js --no-open
 import { spawn } from 'node:child_process';
@@ -17,7 +17,7 @@ async function running() {
       const r = await fetch(`http://127.0.0.1:${p}/api/health`, { signal: AbortSignal.timeout(700) });
       const j = await r.json();
       // Only this folder's copy counts; another install on the same port range is left alone.
-      if (j.app === 'quant-terminal' && same(j.root, root)) return p;
+      if (j.app === 'opentraderterminal' && same(j.root, root)) return p;
     } catch { /* not this port */ }
   }
   return null;
@@ -37,11 +37,11 @@ if (!port) {
   child.unref();
   for (let i = 0; i < 40 && !port; i++) { await new Promise((r) => setTimeout(r, 400)); port = await running(); }
   if (!port) {
-    console.error(`Quant Terminal didn't start. Last lines of ${log}:\n${fs.readFileSync(log, 'utf8').split('\n').slice(-20).join('\n')}`);
+    console.error(`OpenTraderTerminal didn't start. Last lines of ${log}:\n${fs.readFileSync(log, 'utf8').split('\n').slice(-20).join('\n')}`);
     process.exit(1);
   }
 }
 const url = `http://localhost:${port}`;
 if (!process.argv.includes('--no-open') && process.env.QT_NO_OPEN !== '1') openBrowser(url);
-console.log(`Quant Terminal is running at ${url}\nStop it any time with: node scripts/stop.js`);
+console.log(`OpenTraderTerminal is running at ${url}\nStop it any time with: node scripts/stop.js`);
 process.exit(0);

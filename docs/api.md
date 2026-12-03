@@ -1,6 +1,6 @@
-# Local API: drive Quant Terminal from your own code
+# Local API
 
-Everything the app does goes through a small HTTP API on your own computer, so your scripts can use it too: pull bars and quotes, run backtests with the quant checks, and set alerts that call your webhook. Working examples in Python and Rust are in [`examples/`](../examples).
+Scripts on this computer talk to OpenTraderTerminal (OTT) over HTTP: bars, quotes, backtests with the quant checks, and alerts that call a webhook. Python and Rust examples are in [`examples/`](../examples). The example files are still named `quant_terminal.py` and `quant-terminal-example`.
 
 - **Address:** `http://127.0.0.1:3777` (or the port `npm start` printed). `PORT=4000 npm start` picks one.
 - **This computer only.** The server answers requests addressed to `localhost` or `127.0.0.1`.
@@ -9,7 +9,7 @@ Everything the app does goes through a small HTTP API on your own computer, so y
 - **Times** are Unix seconds (UTC). Symbols are `EXCHANGE:TICKER` like the app's search (`BINANCE:BTCUSDT`, `US:AAPL`, `FX:EURUSD`, `CME:NQ1!`), and plain tickers (`btc`, `aapl`) are resolved for you.
 - **Timeframes:** `1m`, `5m`, `15m`, `1h`, `4h`, `1D`, `1W`, `1M`, and custom ones like `7m`, `2h`, `3D`.
 
-The API reads data and runs research. Placing real orders isn't part of it; that's what PTQ is for (see Works with PTQ in the README).
+The API reads data and runs research. It does not place real orders. Paper trading stays inside the app.
 
 ## Market data
 

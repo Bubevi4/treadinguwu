@@ -18,7 +18,7 @@ test('health and the app page load', async () => {
   const h = await (await fetch(`${base}/api/health`)).json();
   assert.equal(h.ok, true);
   const page = await (await fetch(`${base}/`)).text();
-  assert.ok(page.includes('Quant Terminal'));
+  assert.ok(page.includes('OpenTraderTerminal'));
   const lib = await fetch(`${base}/vendor/lightweight-charts.standalone.production.js`);
   assert.equal(lib.status, 200);
 });

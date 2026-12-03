@@ -31,7 +31,7 @@ async function check(name, url, test) {
   } catch (e) { results.push({ name, ok: false, ms: Date.now() - t, info: e.message }); }
 }
 
-await check('app page', '/', (b) => b.includes('Quant Terminal'));
+await check('app page', '/', (b) => b.includes('OpenTraderTerminal'));
 await check('chart engine', '/vendor/lightweight-charts.standalone.production.js', (b) => b.length > 100000);
 await check('health', '/api/health', (b) => b.ok === true);
 await check('crypto candles (BTCUSDT 1h)', '/api/candles?symbol=BTCUSDT&tf=1h&limit=200', (b) => b.candles?.length >= 100 && (results.cryptoVia = b.provider));

@@ -10,7 +10,6 @@ import {
   exchange,
 } from "./api.js";
 import { INDICATORS, BY_ID, registerIndicator } from "../lib/indicators.js";
-import { mountPtqCheck, renderPtqTab } from "./ptq.js";
 import { renderNews, renderSeasonals, renderFinancials } from "./research.js";
 import { mountQuantChecks } from "./quantui.js";
 import { makeResizable, LIMITS } from "./resize.js";
@@ -270,7 +269,6 @@ export function initPanels(app) {
         financials: () => renderFinancials(bottom, app),
         paper: renderPaper,
         editor: renderEditor,
-        ptq: () => renderPtqTab(bottom, app),
       })[bottomTab]();
   };
 
@@ -886,7 +884,6 @@ export function initPanels(app) {
       <div class="stats">${stat(tr("ts.netProfit", "Net profit"), pc(s.netProfitPct), s.netProfitPct >= 0 ? "up" : "down")}${stat(tr("ts.buyHold", "Buy and hold"), pc(s.buyHoldPct), s.buyHoldPct >= 0 ? "up" : "down")}${stat(tr("ts.maxDd", "Max drawdown"), s.maxDrawdownPct == null ? "—" : `-${s.maxDrawdownPct}%`, "down")}${stat(tr("ts.trades", "Trades"), s.totalTrades)}${stat(tr("ts.winRate", "Win rate"), s.winRatePct == null ? "—" : `${s.winRatePct}%`)}${stat(tr("ts.pf", "Profit factor"), s.profitFactor)}${stat(tr("ts.sharpe", "Sharpe"), s.sharpe)}${stat(tr("ts.sortino", "Sortino"), s.sortino)}${stat(tr("ts.avgTrade", "Avg trade"), pc(s.avgTradePct))}${stat(tr("ts.exposure", "Time in market"), s.exposurePct == null ? "—" : `${s.exposurePct}%`)}</div>
       <div class="equity" id="tEq"></div>
       <div id="tQuant"></div>
-      <div id="tPtq"></div>
       <table class="t"><thead><tr><th>${esc(tr("ts.side", "Side"))}</th><th>${esc(tr("ts.entryTime", "Entry"))}</th><th>${esc(tr("ts.exitTime", "Exit"))}</th><th>${esc(tr("ts.entryPx", "Entry price"))}</th><th>${esc(tr("ts.exitPx", "Exit price"))}</th><th>${esc(tr("ts.pnlPct", "P&L %"))}</th><th>${esc(tr("ts.bars", "Bars"))}</th><th class="l">${esc(tr("ts.exitReason", "Exit reason"))}</th></tr></thead><tbody>${r.trades
         .slice()
         .reverse()
@@ -943,7 +940,6 @@ export function initPanels(app) {
     );
     equityChart.timeScale().fitContent();
     mountQuantChecks($("#tQuant"), r);
-    mountPtqCheck($("#tPtq"), { strategy: r.strat, symbol: r.symbol, tf: r.tf, name: tState.name || `${ticker(r.symbol)} ${r.tf}` });
   }
 
   // ======================= SCREENER =======================
@@ -1463,9 +1459,9 @@ export function initPanels(app) {
       <h4>${esc(tr("pp.account", "Account"))}</h4><div class="row-flex"><label class="field">${esc(tr("pp.initBal", "Starting balance"))}<input id="ppInit" type="number" value="${p.initial}" style="width:110px"></label><label class="field">${esc(tr("pp.fee", "Fee % per trade"))}<input id="ppFee" type="number" step="any" value="${p.feePct}" style="width:80px"></label><button class="btn danger" id="ppReset" style="align-self:end">${esc(tr("pp.reset", "Reset account"))}</button></div>
       <p class="hint-text">${replayPane() ? tr("pp.replayNote", "<b>Replay trading.</b> Orders fill at the replayed bars' prices in a separate practice account. Step or play the replay to fill limit and stop orders. Exit replay to go back to your live paper account.") : esc(tr("pp.liveNote", "Simulated fills at the live price. No real money, no exchange connection."))}</p>
     </div><div class="right"><div class="stats" id="ppEq"></div>
-      <h4>${esc(tr("pp.positions", "Positions"))}</h4><table class="t"><thead><tr><th>${esc(tr("sc.colSym", "Symbol"))}</th><th>${esc(tr("ts.side", "Side"))}</th><th>${esc(tr("ptq.qty", "Qty"))}</th><th>${esc(tr("ptq.entry", "Avg price"))}</th><th>${esc(tr("ptq.price", "Last"))}</th><th>${esc(tr("ptq.pnl", "P&L"))}</th><th></th></tr></thead><tbody id="ppPos"></tbody></table>
-      <h4>${esc(tr("pp.working", "Working orders"))}</h4><table class="t"><thead><tr><th>${esc(tr("sc.colSym", "Symbol"))}</th><th>${esc(tr("ts.side", "Side"))}</th><th>${esc(tr("pp.type", "Type"))}</th><th>${esc(tr("pp.price", "Price"))}</th><th>${esc(tr("ptq.qty", "Qty"))}</th><th></th></tr></thead><tbody>${p.orders.map((o) => `<tr><td><b>${esc(ticker(o.symbol))}</b></td><td>${esc(sideLabel(o.side))}</td><td>${esc(typeLabel(o.type))}${o.oco ? esc(tr("pp.bracket", " (bracket)")) : ""}</td><td>${fmtPrice(o.price)}</td><td>${fmtNum(o.qty, 4)}</td><td><button class="btn small" data-cancel="${o.id}">${esc(tr("pp.cancel", "Cancel"))}</button></td></tr>`).join("") || `<tr><td colspan="6" class="l muted">${esc(tr("pp.none", "None."))}</td></tr>`}</tbody></table>
-      <h4>${esc(tr("pp.history", "History"))}</h4><table class="t"><thead><tr><th>${esc(tr("ptq.time", "Time"))}</th><th>${esc(tr("sc.colSym", "Symbol"))}</th><th>${esc(tr("ts.side", "Side"))}</th><th>${esc(tr("ptq.qty", "Qty"))}</th><th>${esc(tr("pp.price", "Price"))}</th><th>${esc(tr("pp.realized", "Realised"))}</th></tr></thead><tbody>${p.history
+      <h4>${esc(tr("pp.positions", "Positions"))}</h4><table class="t"><thead><tr><th>${esc(tr("sc.colSym", "Symbol"))}</th><th>${esc(tr("ts.side", "Side"))}</th><th>${esc(tr("pp.qty", "Qty"))}</th><th>${esc(tr("pp.avg", "Avg price"))}</th><th>${esc(tr("pp.last", "Last"))}</th><th>${esc(tr("pp.pnl", "P&L"))}</th><th></th></tr></thead><tbody id="ppPos"></tbody></table>
+      <h4>${esc(tr("pp.working", "Working orders"))}</h4><table class="t"><thead><tr><th>${esc(tr("sc.colSym", "Symbol"))}</th><th>${esc(tr("ts.side", "Side"))}</th><th>${esc(tr("pp.type", "Type"))}</th><th>${esc(tr("pp.price", "Price"))}</th><th>${esc(tr("pp.qty", "Qty"))}</th><th></th></tr></thead><tbody>${p.orders.map((o) => `<tr><td><b>${esc(ticker(o.symbol))}</b></td><td>${esc(sideLabel(o.side))}</td><td>${esc(typeLabel(o.type))}${o.oco ? esc(tr("pp.bracket", " (bracket)")) : ""}</td><td>${fmtPrice(o.price)}</td><td>${fmtNum(o.qty, 4)}</td><td><button class="btn small" data-cancel="${o.id}">${esc(tr("pp.cancel", "Cancel"))}</button></td></tr>`).join("") || `<tr><td colspan="6" class="l muted">${esc(tr("pp.none", "None."))}</td></tr>`}</tbody></table>
+      <h4>${esc(tr("pp.history", "History"))}</h4><table class="t"><thead><tr><th>${esc(tr("pp.time", "Time"))}</th><th>${esc(tr("sc.colSym", "Symbol"))}</th><th>${esc(tr("ts.side", "Side"))}</th><th>${esc(tr("pp.qty", "Qty"))}</th><th>${esc(tr("pp.price", "Price"))}</th><th>${esc(tr("pp.realized", "Realised"))}</th></tr></thead><tbody>${p.history
         .slice(0, 100)
         .map(
           (h) =>
@@ -1625,7 +1621,7 @@ export function initPanels(app) {
     }
     bottom.innerHTML = `<div class="tester"><div class="left"><div class="row-flex"><button class="btn primary" id="edNew">${esc(tr("ed.new", "New indicator"))}</button></div>
       <h4>${esc(tr("ed.yours", "Your indicators"))}</h4><div id="edList">${edListHtml(list)}</div>
-      <p class="hint-text">${tr("ed.hint", 'Each indicator is a small JavaScript file in the app\'s <code>custom</code> folder, in the format in <code>docs/custom-indicators.md</code> (start from <code>docs/indicator-template.js</code>). Each one is checked before it\'s saved. You can also ask your AI agent: "add an indicator to Quant Terminal that…" and it will write the file for you.')}</p></div>
+      <p class="hint-text">${tr("ed.hint", 'Each indicator is a small JavaScript file in the app\'s <code>custom</code> folder, in the format in <code>docs/custom-indicators.md</code> (start from <code>docs/indicator-template.js</code>). Each one is checked before it\'s saved. You can also ask your coding agent: "add an indicator to OpenTraderTerminal that…" and it will write the file for you.')}</p></div>
       <div class="right"><div class="row-flex"><input class="in" id="edName" placeholder="${esc(tr("ed.namePh", "Indicator name"))}" style="flex:1"><button class="btn" id="edSave">${esc(tr("ed.save", "Save"))}</button><button class="btn primary" id="edSaveAdd">${esc(tr("ed.saveAdd", "Save and add to chart"))}</button></div><textarea class="in" id="edCode" spellcheck="false" style="flex:1;min-height:220px"></textarea><div id="edErr" class="down" style="white-space:pre-line"></div></div></div>`;
     const code = $("#edCode");
     code.value = TEMPLATE;

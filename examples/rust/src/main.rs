@@ -1,9 +1,9 @@
-//! Drive Quant Terminal's local API from Rust. Standard library only, so it builds offline.
+//! Drive OpenTraderTerminal's local API from Rust. Standard library only, so it builds offline.
 //!
 //!     cargo run --release              # bars, a backtest with quant checks, an alert
 //!     cargo run --release -- --listen  # then print each alert as it fires
 //!
-//! Quant Terminal must be running (npm start). Set QT_URL if it isn't on http://127.0.0.1:3777.
+//! OpenTraderTerminal must be running (npm start). Set QT_URL if it isn't on http://127.0.0.1:3777.
 //! The API is documented in docs/api.md. Responses are JSON; for real work, parse them with serde_json.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -23,7 +23,7 @@ impl Api {
 
     fn connect(&self) -> TcpStream {
         TcpStream::connect(&self.host).unwrap_or_else(|e| {
-            eprintln!("Can't reach Quant Terminal at {} ({e}). Start it with npm start, or set QT_URL.", self.host);
+            eprintln!("Can't reach OpenTraderTerminal at {} ({e}). Start it with npm start, or set QT_URL.", self.host);
             std::process::exit(1)
         })
     }
@@ -90,7 +90,7 @@ fn main() {
     let api = Api::from_env();
 
     let health = api.get("/api/health");
-    println!("Quant Terminal {} is running.", field(&health, "version").unwrap_or_default());
+    println!("OpenTraderTerminal {} is running.", field(&health, "version").unwrap_or_default());
 
     let bars = api.get("/api/candles?symbol=BTCUSDT&tf=1h&limit=10"); // the API sends at least 10 bars
     println!("\nLast 3 hourly BTC bars from {}:", field(&bars, "provider").unwrap_or_default());

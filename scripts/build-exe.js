@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Packages Quant Terminal into a standalone Windows .exe using Node.js SEA
+// Packages OpenTraderTerminal into a standalone Windows .exe using Node.js SEA
 // (Single Executable Application). No Node.js installation required on target PCs.
 // Usage: node scripts/build-exe.js
 import fs from "node:fs";

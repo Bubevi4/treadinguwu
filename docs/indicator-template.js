@@ -1,4 +1,4 @@
-// Template for a Quant Terminal custom indicator. The format is in docs/custom-indicators.md.
+// Template for an OpenTraderTerminal custom indicator. The format is in docs/custom-indicators.md.
 // Copy this file to custom/<your-indicator>.js, change the name, inputs, outputs and calc, and save.
 // This one plots a moving average with a band a set number of standard deviations either side.
 export default {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks this machine can run Quant Terminal and which free data sources it can reach.
+// Checks this machine can run OpenTraderTerminal and which free data sources it can reach.
 // Exit code 0 = ready (crypto + at least one stock source work), 1 = something needs fixing.
 import { probeAll } from '../lib/providers.js';
 import { relaunchForProxy, proxyNote } from '../lib/proxy.js';
@@ -23,5 +23,5 @@ if (!stocks) lines.push('No stock source reachable right now. Crypto and forex s
 if (!res['Binance (crypto)'].ok && crypto) lines.push('Binance is blocked from your location; crypto charts use Coinbase and Kraken automatically.');
 if (!res['Yahoo (global, intraday stocks)'].ok) lines.push('Yahoo is rate limiting you: US stocks still work through Nasdaq (daily history plus today\'s intraday). Non-US markets need Yahoo.');
 
-console.log(`\nQuant Terminal doctor\n${'-'.repeat(40)}\n${lines.join('\n')}\n\n${ok ? 'READY: run "npm start"' : 'NOT READY: fix the FAIL lines above'}\n`);
+console.log(`\nOpenTraderTerminal doctor\n${'-'.repeat(40)}\n${lines.join('\n')}\n\n${ok ? 'READY: run "npm start"' : 'NOT READY: fix the FAIL lines above'}\n`);
 process.exit(ok ? 0 : 1);

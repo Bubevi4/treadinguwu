@@ -1233,7 +1233,7 @@ class App {
       this.toast(`<b>${esc(tr("app.alertBanner", "Alert"))}</b><br>${esc(e.text)}`, "alert", 12000);
       this.beep();
       if ("Notification" in window && Notification.permission === "granted")
-        new Notification(tr("app.alertNotifTitle", "Quant Terminal alert"), { body: e.text });
+        new Notification(tr("app.alertNotifTitle", "OTT alert"), { body: e.text });
       this.panels?.onAlertFired?.(e);
     });
   }

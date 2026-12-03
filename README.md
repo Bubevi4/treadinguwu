@@ -1,17 +1,17 @@
-# Quant Terminal
+# OpenTraderTerminal (OTT)
 
-A free trading terminal that runs on your own computer: charts, 89 indicators, 13 drawing tools, alerts, a screener, a heatmap, seasonals, earnings and dividend calendars, news, company financials, a strategy tester with quant checks, bar replay and paper trading. No account, no subscription, no ads, no limit on indicators per chart.
+OpenTraderTerminal, short name OTT, is a trading terminal that runs on your computer. It has charts, 89 indicators, 13 drawing tools, alerts, a screener, a heatmap, seasonals, earnings and dividend calendars, news, company financials, a strategy tester with quant checks, bar replay and paper trading. There is no account, no subscription and no cap on indicators per chart.
 
-It's one small Node.js app with no dependencies. Your watchlists, drawings, alerts and paper account are plain files in the `data` folder, on your machine.
+It is one Node.js app with no dependencies. Watchlists, drawings, alerts and the paper account are JSON files in the `data` folder on this machine.
 
 ## Install
 
-**With an AI coding agent (easiest).** Paste the setup prompt into Claude Code or Codex. It checks your machine, installs this, tests it, opens it in your browser and sets up your watchlist. It takes a couple of minutes.
+**With a coding agent.** Paste the setup prompt into Claude Code or Codex. It checks the machine, installs this folder, runs the tests, opens the browser and sets up a watchlist.
 
 **By hand.**
 
 1. Install Node.js 18 or newer from [nodejs.org](https://nodejs.org) (the LTS version is fine).
-2. Download [quant-terminal.zip](https://part-timequant.com/kit/quant-terminal.zip) from part-timequant.com, the only official source, and unzip it. To check it's the real file, run `shasum -a 256 quant-terminal.zip` and compare it with [quant-terminal-sha256.txt](https://part-timequant.com/kit/quant-terminal-sha256.txt).
+2. Use this folder (or clone the repository). There is no separate kit to download.
 3. In that folder, run:
 
 ```bash
@@ -88,7 +88,7 @@ Put your keys in `data/feeds.json` (make the file with any text editor, and leav
 
 For OANDA, use `"account": "practice"` with a demo account's token and `"live"` with a real account's. Each token only works on its own server.
 
-For Alpaca, sign up at alpaca.markets and generate an API key pair in your dashboard (a paper trading account's keys read market data too). Quant Terminal only reads prices with it.
+For Alpaca, sign up at alpaca.markets and generate an API key pair in your dashboard (a paper trading account's keys read market data too). OTT only reads prices with that key.
 
 The file stays on your computer. The data folder isn't in git, updates leave it alone, and each key goes only to its own provider, in a request header. A change to the file applies on the next chart load. `npm run doctor` checks each key you added.
 
@@ -150,17 +150,15 @@ python3 examples/python/quant_terminal.py
 cd examples/rust && cargo run --release
 ```
 
-Add `--listen` to either one to print alerts as they fire. Trading real money happens in PTQ (below).
+Add `--listen` to either one to print alerts as they fire. The terminal does not place live orders. Luck checks on a backtest run on this computer, under the tester result.
 
-## Works with PTQ
+## Desktop
 
-If you run [PTQ](https://www.part-timequant.com/) on the same computer (`ptq serve`), Quant Terminal finds it automatically:
+The Rust build is in `desktop/`. `cargo run -p ott-core --bin ott` starts the same local page and API without Node. `cargo run -p ott-desktop` opens that page in a window.
 
-- **Check with PTQ** appears under every strategy tester result. It sends the rules to PTQ, which backtests them on its own engine and checks whether the result was luck: walk-forward, overfitting (PBO), deflated Sharpe and higher costs. The strategy is saved in your PTQ.
-- **The PTQ tab** shows your PTQ account, positions, armed strategies and recent orders, with a button that stops all PTQ trading.
-- **Trading it** happens in PTQ. Connect your account in PTQ, then arm the strategy on the command line (`ptq arm-strategy <id> --max-notional 100`). PTQ shows what you're agreeing to before anything trades.
+Your old `data/` and `custom/` folders are the same files. If you start the program inside the old folder, it keeps using them. Set `QT_DATA_DIR` to point at a `data` folder somewhere else. A copy into the new user folder happens only when that folder is still empty, and `data/desktop-migration.json` records where it came from.
 
-Quant Terminal never sees your PTQ licence key or your exchange keys, never places an order and never arms a strategy. It can only make PTQ do less: engage its stop, or disarm a strategy. It reads the lease `ptq activate` saved on this computer and talks to PTQ on `127.0.0.1:8787` (set `PTQ_URL` to change that). PTQ's builder takes SMA, EMA, RSI, ATR, ROC, standard deviation, Bollinger Bands, MACD, Donchian highs and lows and volume; anything else is refused with the reason rather than approximated.
+The Node updater downloads a git archive and looks for `server.js`. It does not replace itself with the desktop program. Install a GitHub release when you want the window build. Linux amd64, Windows amd64, and Windows arm64 are built on every push to `main` that compiles, and the release tag is one patch number above the previous `v*` tag.
 
 ## Commands
 
@@ -171,7 +169,6 @@ Quant Terminal never sees your PTQ licence key or your exchange keys, never plac
 | `npm run doctor` | Check Node and which data sources you can reach |
 | `npm test` | Offline tests (indicators, backtester, server) |
 | `npm run smoke` | Start the server and check it serves live data |
-| `PTQ_URL=http://127.0.0.1:8787 npm start` | Point the PTQ connector somewhere else |
 | `npm run compare -- BTCUSDT 1D 2026-10-10` | Print indicator values for one bar, to check against another charting tool |
 
 `PORT=4000 npm start` picks a port. `HOST=0.0.0.0 npm start` lets a phone on your home network open it (only do that on a network you trust).
@@ -179,12 +176,12 @@ Quant Terminal never sees your PTQ licence key or your exchange keys, never plac
 ## Limits
 
 - It runs on your computer. Close the laptop and alerts stop.
-- No broker connection. Paper trading only, on purpose.
-- Free data: crypto is strong, US stocks are daily-first, and non-US markets depend on Yahoo.
+- No broker connection. Orders in the app are paper trades.
+- Public data: crypto comes from the exchanges in the table above. US stocks are daily-first. Other markets load only when Yahoo answers.
 - No social feed, no mobile app, no cloud sync.
 
 ## Licence and credits
 
-MIT for this project's code. The chart engine is TradingView's open-source [Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0), and the chart keeps TradingView's attribution logo as its licence asks. Quant Terminal isn't affiliated with or endorsed by TradingView, Inc. See `NOTICE`.
+MIT for this project's code. The chart engine is TradingView's open-source [Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0), and the chart keeps TradingView's attribution logo as its licence asks. OpenTraderTerminal is not affiliated with or endorsed by TradingView, Inc. See `NOTICE`.
 
 Nothing here is financial advice.

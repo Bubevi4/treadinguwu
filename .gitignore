@@ -3,3 +3,4 @@ data/
 .sea-build-tmp/
 node_modules/
 *.log
+desktop/target/

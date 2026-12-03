@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Drive Quant Terminal's local API from Python. Standard library only, nothing to install.
+"""Drive OpenTraderTerminal's local API from Python. Standard library only, nothing to install.
 
     python3 examples/python/quant_terminal.py            # bars, a backtest with quant checks, an alert
     python3 examples/python/quant_terminal.py --listen   # then print each alert as it fires
 
-Quant Terminal must be running (npm start). Set QT_URL if it isn't on http://127.0.0.1:3777.
+OpenTraderTerminal must be running (npm start). Set QT_URL if it isn't on http://127.0.0.1:3777.
 The API is documented in docs/api.md.
 """
 
@@ -34,7 +34,7 @@ def call(method, path, body=None):
         )
     except urllib.error.URLError as e:
         raise SystemExit(
-            f"Can't reach Quant Terminal at {BASE} ({e.reason}). Start it with npm start, or set QT_URL."
+            f"Can't reach OpenTraderTerminal at {BASE} ({e.reason}). Start it with npm start, or set QT_URL."
         )
 
 
@@ -79,7 +79,7 @@ def listen():
 if __name__ == "__main__":
     health = call("GET", "/api/health")
     print(
-        f"Quant Terminal {health['version']} is running. Your own data keys: {health.get('feeds') or 'none'}"
+        f"OpenTraderTerminal {health['version']} is running. Your own data keys: {health.get('feeds') or 'none'}"
     )
 
     r = candles("BTCUSDT", "1h", 10)  # the API sends at least 10 bars

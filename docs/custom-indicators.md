@@ -1,6 +1,6 @@
 # Custom indicator format
 
-A custom indicator is one JavaScript file in the `custom/` folder. Every file follows the same shape, so anyone (or any AI agent) can read, write and share one. Start from `docs/indicator-template.js`.
+A custom indicator in OpenTraderTerminal (OTT) is one JavaScript file in the `custom/` folder. Every file has the same shape. Start from `docs/indicator-template.js`.
 
 ## The file
 
