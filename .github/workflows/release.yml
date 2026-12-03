@@ -102,12 +102,7 @@ jobs:
           set -euo pipefail
           node -e 'const fs=require("fs"); const v=process.env.VERSION; const p="package.json"; const j=JSON.parse(fs.readFileSync(p,"utf8")); j.version=v; fs.writeFileSync(p, JSON.stringify(j,null,2)+"\n");'
           node -e 'const fs=require("fs"); const v=process.env.VERSION; for (const p of ["desktop/crates/ott-core/Cargo.toml","desktop/app/Cargo.toml"]) { let t=fs.readFileSync(p,"utf8"); t=t.replace(/^version = ".*"$/m, `version = "${v}"`); fs.writeFileSync(p,t); } const c="desktop/app/tauri.conf.json"; const j=JSON.parse(fs.readFileSync(c,"utf8")); j.version=v; fs.writeFileSync(c, JSON.stringify(j,null,2)+"\n");'
-      - name: Build the local server
-        working-directory: desktop
-        env:
-          OTT_VERSION: ${{ needs.version.outputs.version }}
-        run: cargo build --release --target ${{ matrix.target }} -p ott-core
-      - name: Build the desktop window
+      - name: Build the desktop program
         working-directory: desktop
         env:
           OTT_VERSION: ${{ needs.version.outputs.version }}
@@ -120,14 +115,15 @@ jobs:
           mkdir -p dist
           ext=""
           if [ "${{ runner.os }}" = "Windows" ]; then ext=".exe"; fi
-          cp "desktop/target/${{ matrix.target }}/release/ott${ext}" "dist/ott-${{ matrix.name }}${ext}"
-          if [ -f "desktop/target/${{ matrix.target }}/release/ott-desktop${ext}" ]; then
-            cp "desktop/target/${{ matrix.target }}/release/ott-desktop${ext}" "dist/OpenTraderTerminal-${{ matrix.name }}${ext}"
+          bin="desktop/target/${{ matrix.target }}/release/OpenTraderTerminal${ext}"
+          if [ -f "$bin" ]; then
+            cp "$bin" "dist/OpenTraderTerminal-${{ matrix.name }}${ext}"
           fi
       - uses: actions/upload-artifact@v4
         with:
           name: ott-${{ matrix.name }}
           path: dist/*
+          if-no-files-found: ignore
 
   release:
     needs: [version, build]
@@ -149,7 +145,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          notes="Desktop builds for Linux amd64, Windows amd64, and Windows arm64. OpenTraderTerminal-* is the window. ott-* is the same local server without a window."
+          notes="One program per platform, for Linux amd64, Windows amd64, and Windows arm64. Launch OpenTraderTerminal-*. It opens the window and serves the page itself."
           if [ "$CHANNEL" = "stable" ]; then
             node -e 'const fs=require("fs"); const v=process.env.VERSION; const p="package.json"; const j=JSON.parse(fs.readFileSync(p,"utf8")); j.version=v; fs.writeFileSync(p, JSON.stringify(j,null,2)+"\n");'
             node -e 'const fs=require("fs"); const v=process.env.VERSION; for (const p of ["desktop/crates/ott-core/Cargo.toml","desktop/app/Cargo.toml"]) { let t=fs.readFileSync(p,"utf8"); t=t.replace(/^version = ".*"$/m, `version = "${v}"`); fs.writeFileSync(p,t); } const c="desktop/app/tauri.conf.json"; const j=JSON.parse(fs.readFileSync(c,"utf8")); j.version=v; fs.writeFileSync(c, JSON.stringify(j,null,2)+"\n");'

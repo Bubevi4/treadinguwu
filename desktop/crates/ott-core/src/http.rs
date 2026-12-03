@@ -32,30 +32,52 @@ impl App {
 
 pub fn serve(preferred: u16) -> ! {
     let (server, port) = bind(preferred);
-    accept(server, port);
+    let app = boot_or_exit();
+    announce(&app, port);
+    for req in server.incoming_requests() {
+        handle(&app, req);
+    }
     unreachable!("server loop ended");
 }
 
 pub fn spawn(preferred: u16) -> u16 {
     let (server, port) = bind(preferred);
-    std::thread::spawn(move || accept(server, port));
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let app = match App::boot() {
+            Ok(app) => app,
+            Err(err) => {
+                eprintln!("OpenTraderTerminal failed to start: {err}");
+                let _ = ready_tx.send(false);
+                std::process::exit(1);
+            }
+        };
+        announce(&app, port);
+        let _ = ready_tx.send(true);
+        for req in server.incoming_requests() {
+            handle(&app, req);
+        }
+    });
+    if ready_rx.recv().ok() != Some(true) {
+        std::process::exit(1);
+    }
     port
 }
 
-fn accept(server: Server, port: u16) {
-    let app = App::boot().unwrap_or_else(|e| {
-        eprintln!("OpenTraderTerminal failed to start: {e}");
+fn boot_or_exit() -> App {
+    App::boot().unwrap_or_else(|err| {
+        eprintln!("OpenTraderTerminal failed to start: {err}");
         std::process::exit(1);
-    });
+    })
+}
+
+fn announce(app: &App, port: u16) {
     let url = format!("http://localhost:{port}");
     println!(
         "\n  OpenTraderTerminal {} is running\n\n  Open:  {url}\n  Stop:  Ctrl+C\n  Data:  {}\n",
         app.version,
         app.layout.data_dir.display()
     );
-    for req in server.incoming_requests() {
-        handle(&app, req);
-    }
 }
 
 fn bind(preferred: u16) -> (Server, u16) {
@@ -338,15 +360,14 @@ fn file(req: Request, base: &Path, rel: &str) -> Result<(), ()> {
     if rel.split(['/', '\\']).any(|p| p == "..") {
         return respond(req, 403, "Forbidden");
     }
-    let path = base.join(rel);
-    match fs::read(&path) {
-        Ok(bytes) => {
+    match paths::read_public(base, rel) {
+        Some(bytes) => {
             let mime = mime(rel);
             let header = Header::from_bytes(b"Content-Type", mime.as_bytes()).unwrap();
             let res = Response::new(StatusCode(200), vec![header], Cursor::new(bytes.clone()), Some(bytes.len()), None);
             req.respond(res).map_err(|_| ())
         }
-        Err(_) => respond(req, 404, "Not found"),
+        None => respond(req, 404, "Not found"),
     }
 }
 

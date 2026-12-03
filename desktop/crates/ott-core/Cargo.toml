@@ -5,11 +5,8 @@ edition = "2021"
 description = "OpenTraderTerminal local server"
 publish = false
 
-[[bin]]
-name = "ott"
-path = "src/main.rs"
-
 [dependencies]
+include_dir = "0.7"
 rquickjs = { version = "0.15", features = ["array-buffer"] }
 tiny_http = "0.12"
 serde = { version = "1", features = ["derive"] }

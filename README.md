@@ -154,7 +154,14 @@ Add `--listen` to either one to print alerts as they fire. The terminal does not
 
 ## Desktop
 
-The Rust build is in `desktop/`. `cargo run -p ott-core --bin ott` starts the same local page and API without Node. `cargo run -p ott-desktop` opens that page in a window.
+The desktop program is one executable. It opens the window and serves the page from inside that file, so it does not need Node, a second program, or a `public` folder next to it. From a checkout:
+
+```bash
+cd desktop
+cargo run -p ott-desktop
+```
+
+A GitHub release has one file per platform: `OpenTraderTerminal-windows-amd64.exe`, `OpenTraderTerminal-windows-arm64.exe`, or `OpenTraderTerminal-linux-amd64`. Launch that file.
 
 Your old `data/` and `custom/` folders are the same files. If you start the program inside the old folder, it keeps using them. Set `QT_DATA_DIR` to point at a `data` folder somewhere else. A copy into the new user folder happens only when that folder is still empty, and `data/desktop-migration.json` records where it came from.
 

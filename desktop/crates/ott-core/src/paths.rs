@@ -1,5 +1,8 @@
+use include_dir::{include_dir, Dir};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+static PUBLIC: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../../public");
 
 #[derive(Clone, Debug)]
 pub struct Layout {
@@ -92,6 +95,27 @@ fn app_root() -> PathBuf {
         }
     }
     exe_dir()
+}
+
+/// Page and scripts shipped inside the executable. A checkout still wins when the file is on disk.
+pub fn read_public(base: &Path, rel: &str) -> Option<Vec<u8>> {
+    let rel = rel.trim_matches(['/', '\\']);
+    let rel = if rel.is_empty() { "index.html" } else { rel };
+    if rel.split(['/', '\\']).any(|part| part == "..") {
+        return None;
+    }
+    let disk = base.join(rel);
+    if disk.is_file() {
+        if let Ok(bytes) = fs::read(&disk) {
+            return Some(bytes);
+        }
+    }
+    embedded_file(rel).map(|bytes| bytes.to_vec())
+}
+
+fn embedded_file(rel: &str) -> Option<&'static [u8]> {
+    let rel = rel.replace('\\', "/");
+    PUBLIC.get_file(rel).map(|file| file.contents())
 }
 
 pub fn public_dir(layout: &Layout) -> PathBuf {
@@ -198,4 +222,21 @@ pub fn write_json(dir: &Path, name: &str, value: &serde_json::Value) -> std::io:
         let _ = fs::remove_file(tmp);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_is_inside_the_binary() {
+        let missing = Path::new("C:/no/such/opentraderterminal/public");
+        let page = read_public(missing, "index.html").expect("embedded index");
+        let text = String::from_utf8(page.clone()).expect("utf-8");
+        assert!(text.contains("<title>OpenTraderTerminal</title>"));
+        assert!(read_public(missing, "/css/app.css").unwrap().len() > 100);
+        assert!(read_public(missing, "js/app.js").unwrap().len() > 100);
+        assert!(read_public(missing, "../package.json").is_none());
+        assert_eq!(read_public(missing, "").unwrap(), page);
+    }
 }
