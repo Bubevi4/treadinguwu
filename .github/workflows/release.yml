@@ -2,7 +2,8 @@ name: release
 
 on:
   push:
-    branches: [main]
+    branches:
+      - "**"
 
 permissions:
   contents: write
@@ -13,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      channel: ${{ steps.ver.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,15 +23,45 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          prev=$(git tag -l 'v[0-9]*' --sort=-v:refname | head -1 || true)
-          if [ -z "${prev}" ]; then
+          gt() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ] && [ "$1" != "$2" ]; }
+          bump() { IFS=. read -r maj min pat <<<"$1"; echo "$maj.$min.$((pat + 1))"; }
+
+          latest_stable=$(git tag -l 'v[0-9]*' | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1)
+          if [ -z "$latest_stable" ]; then
             base=$(node -p "require('./package.json').version")
+            base=${base%%-*}
           else
-            base=${prev#v}
+            base=${latest_stable#v}
           fi
-          IFS=. read -r maj min pat <<<"${base%%-*}"
-          pat=$((pat + 1))
-          echo "version=${maj}.${min}.${pat}" >> "$GITHUB_OUTPUT"
+          candidate=$(bump "$base")
+          latest_rc_base=$(git tag -l 'v[0-9]*-rc' 'v[0-9]*-rc.*' | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)-rc(\.[0-9]+)?$/\1/p' | sort -V | tail -n 1)
+          if [ -n "$latest_rc_base" ] && gt "$latest_rc_base" "$base"; then
+            upcoming=$latest_rc_base
+          else
+            upcoming=$candidate
+          fi
+
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            channel=stable
+            if [ -n "$latest_rc_base" ] && gt "$latest_rc_base" "$base"; then
+              version=$latest_rc_base
+            else
+              version=$candidate
+            fi
+          else
+            channel=rc
+            mapfile -t rcs < <(git tag -l "v${upcoming}-rc" "v${upcoming}-rc.*" | sort -V)
+            if [ "${#rcs[@]}" -eq 0 ]; then
+              version="${upcoming}-rc"
+            elif [ "${rcs[-1]}" = "v${upcoming}-rc" ]; then
+              version="${upcoming}-rc.2"
+            else
+              n=${rcs[-1]##*.}
+              version="${upcoming}-rc.$((n + 1))"
+            fi
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -62,6 +94,14 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
           Start-Process -FilePath $installer -ArgumentList "modify","--installPath",$vs,"--add","Microsoft.VisualStudio.Component.VC.Tools.ARM64","--quiet","--norestart" -Wait
+      - name: Stamp the version into this build
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs"); const v=process.env.VERSION; const p="package.json"; const j=JSON.parse(fs.readFileSync(p,"utf8")); j.version=v; fs.writeFileSync(p, JSON.stringify(j,null,2)+"\n");'
+          node -e 'const fs=require("fs"); const v=process.env.VERSION; for (const p of ["desktop/crates/ott-core/Cargo.toml","desktop/app/Cargo.toml"]) { let t=fs.readFileSync(p,"utf8"); t=t.replace(/^version = ".*"$/m, `version = "${v}"`); fs.writeFileSync(p,t); } const c="desktop/app/tauri.conf.json"; const j=JSON.parse(fs.readFileSync(c,"utf8")); j.version=v; fs.writeFileSync(c, JSON.stringify(j,null,2)+"\n");'
       - name: Build the local server
         working-directory: desktop
         env:
@@ -105,16 +145,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
+          CHANNEL: ${{ needs.version.outputs.channel }}
         shell: bash
         run: |
           set -euo pipefail
-          node -e 'const fs=require("fs"); const v=process.env.VERSION; const p="package.json"; const j=JSON.parse(fs.readFileSync(p,"utf8")); j.version=v; fs.writeFileSync(p, JSON.stringify(j,null,2)+"\n");'
-          node -e 'const fs=require("fs"); const v=process.env.VERSION; for (const p of ["desktop/crates/ott-core/Cargo.toml","desktop/app/Cargo.toml"]) { let t=fs.readFileSync(p,"utf8"); t=t.replace(/^version = ".*"$/m, `version = "${v}"`); fs.writeFileSync(p,t); } const c="desktop/app/tauri.conf.json"; const j=JSON.parse(fs.readFileSync(c,"utf8")); j.version=v; fs.writeFileSync(c, JSON.stringify(j,null,2)+"\n");'
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json desktop/crates/ott-core/Cargo.toml desktop/app/Cargo.toml desktop/app/tauri.conf.json
-          git commit -m "release: v${VERSION} [skip ci]"
-          git tag "v${VERSION}"
-          git push origin HEAD
-          git push origin "v${VERSION}"
-          gh release create "v${VERSION}" dist/* --title "OpenTraderTerminal ${VERSION}" --notes "Desktop builds for Linux amd64, Windows amd64, and Windows arm64. The window binary is OpenTraderTerminal-*. The ott-* binary is the same local server without a window."
+          notes="Desktop builds for Linux amd64, Windows amd64, and Windows arm64. OpenTraderTerminal-* is the window. ott-* is the same local server without a window."
+          if [ "$CHANNEL" = "stable" ]; then
+            node -e 'const fs=require("fs"); const v=process.env.VERSION; const p="package.json"; const j=JSON.parse(fs.readFileSync(p,"utf8")); j.version=v; fs.writeFileSync(p, JSON.stringify(j,null,2)+"\n");'
+            node -e 'const fs=require("fs"); const v=process.env.VERSION; for (const p of ["desktop/crates/ott-core/Cargo.toml","desktop/app/Cargo.toml"]) { let t=fs.readFileSync(p,"utf8"); t=t.replace(/^version = ".*"$/m, `version = "${v}"`); fs.writeFileSync(p,t); } const c="desktop/app/tauri.conf.json"; const j=JSON.parse(fs.readFileSync(c,"utf8")); j.version=v; fs.writeFileSync(c, JSON.stringify(j,null,2)+"\n");'
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json desktop/crates/ott-core/Cargo.toml desktop/app/Cargo.toml desktop/app/tauri.conf.json
+            git commit -m "release: v${VERSION} [skip ci]"
+            git tag "v${VERSION}"
+            git push origin HEAD
+            git push origin "v${VERSION}"
+            gh release create "v${VERSION}" dist/* --title "OpenTraderTerminal ${VERSION}" --notes "$notes"
+          else
+            git tag "v${VERSION}"
+            git push origin "v${VERSION}"
+            gh release create "v${VERSION}" dist/* --prerelease --title "OpenTraderTerminal ${VERSION}" --notes "$notes"
+          fi

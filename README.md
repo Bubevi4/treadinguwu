@@ -158,7 +158,7 @@ The Rust build is in `desktop/`. `cargo run -p ott-core --bin ott` starts the sa
 
 Your old `data/` and `custom/` folders are the same files. If you start the program inside the old folder, it keeps using them. Set `QT_DATA_DIR` to point at a `data` folder somewhere else. A copy into the new user folder happens only when that folder is still empty, and `data/desktop-migration.json` records where it came from.
 
-The Node updater downloads a git archive and looks for `server.js`. It does not replace itself with the desktop program. Install a GitHub release when you want the window build. Linux amd64, Windows amd64, and Windows arm64 are built on every push to `main` that compiles, and the release tag is one patch number above the previous `v*` tag.
+The Node updater downloads a git archive and looks for `server.js`. It does not replace itself with the desktop program. Install a GitHub release when you want the window build. Linux amd64, Windows amd64, and Windows arm64 are built on every push that compiles. A branch other than main gets a prerelease tag such as v1.0.1-rc, then v1.0.1-rc.2 if that branch is pushed again. A push to main gets the stable tag with the same numbers, v1.0.1, or the next patch when no release candidate is waiting.
 
 ## Commands
 
